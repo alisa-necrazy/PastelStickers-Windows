@@ -1,0 +1,405 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using static Stickers.Ui;
+
+namespace Stickers {
+public static partial class Host {
+ internal static NoteMenu CurrentMenu;
+ public static void Touch(NoteWindow n){
+  if(loading||Quitting||!Cards.Contains(n))return;
+  n.Model.LastUsed=DateTime.UtcNow.Ticks;Changed();
+ }
+ public static void List()=>OpenPanel(false);
+ internal static void OpenPanel(bool quick,NoteWindow note=null){
+  if(Quitting)return;
+  CurrentMenu?.Dismiss();
+  var m=CurrentMenu=new NoteMenu(quick,note);
+  m.Show();m.Activate();
+  if(!quick&&note==null)m.FocusSearch();
+ }
+ internal sealed partial class NoteMenu:Surface {
+  readonly bool fromQuick;
+  readonly NoteWindow note;
+  const int NotePage=5,NoteChoices=6;
+  readonly Rect area;
+  readonly Point origin;
+  bool closing,confirming;
+  int page,previous,filter;
+  int color=-1;
+  string category=null;
+  double width;
+  string query="";
+  internal TextBox Search;
+  internal Panel Results;
+  internal ScrollViewer Scroller;
+  static Brush Ink=>B("#222C39");
+  static Brush Muted=>B("#606D80");
+  static Brush Blue=>B("#185D9D");
+  static Brush Pale=>Dark?NightPale:DayPale;
+  static readonly Brush NightPale=B("#29476A"),DayPale=BrushesFromDay();
+  static Brush BrushesFromDay()=>new SolidColorBrush(Color.FromRgb(230,240,255));
+  internal NoteMenu(bool quick,NoteWindow source){
+   note=source;
+   fromQuick=quick;Title="Меню стикеров";Topmost=true;Resources["Ink"]=Ink;
+   Sheet.Background=B("#FCFDFF");Sheet.CornerRadius=new CornerRadius(16);
+   var p=System.Windows.Forms.Cursor.Position;
+   using(var g=System.Drawing.Graphics.FromHwnd(IntPtr.Zero))origin=new Point(p.X*96d/g.DpiX,p.Y*96d/g.DpiY);
+   if(note!=null){
+    Owner=note;
+    origin=new Point(note.Left+note.Width-Pad-51,note.Top+Pad+18);
+   }
+   area=Work(origin.X,origin.Y,0,0);
+   Closed+=(s,e)=>{EndPreview();closing=true;if(CurrentMenu==this)CurrentMenu=null;};
+   Deactivated+=(s,e)=>{if(!closing&&!confirming)Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{if(!IsActive&&!confirming)Dismiss();}));};
+   PreviewKeyDown+=(s,e)=>{
+    if(e.Key==Key.Escape){e.Handled=true;if(page==1&&Search.Text.Length>0)Search.Clear();else Back();}
+    if(e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;if(page!=1)Library();FocusSearch();}
+    if(e.Key==Key.Enter&&page==1&&Search.IsKeyboardFocused&&Results.Children.Count>0&&Results.Children[0] is Button item){
+     e.Handled=true;item.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+   };
+   if(note!=null)NoteOptions();else if(quick)Quick();else Library();
+  }
+  internal void Dismiss(){if(!closing&&!Quitting){closing=true;Close();}}
+  void Leave(Action next){Dismiss();next();}
+  void Back(){
+   if(page==PalettePage){ExitPalette();return;}
+   if(page==PaletteGrid){PalettePanel();return;}
+   if(page==7||page==10){NoteOptions();return;}
+   if(page==8||page==9){Library();return;}
+   if(page==NoteChoices){Design();return;}
+   if(page==1&&note!=null){NoteOptions();return;}
+   if(page==4||page==19){Settings();return;}
+   if(page==11){Choices(2);return;}
+   if(page==2||page==3){if(previous==1)Library();else Quick();return;}
+   if(page==1&&fromQuick){Quick();return;}
+   Dismiss();
+  }
+  void Layout(int id,double w,double h){
+   if(id!=PalettePage&&id!=PaletteGrid)EndPreview();
+   page=id;width=w;
+   Sheet.CornerRadius=new CornerRadius(w<=272?12:16);
+   Root.Children.Clear();Root.RowDefinitions.Clear();
+   var height=Math.Min(h,Math.Max(160,area.Height-18));
+   double x=origin.X+8,y=origin.Y+6;
+   if(x+392>area.Right-5)x=origin.X-w-8;
+   if(origin.Y>area.Bottom-155)y=origin.Y-height-5;
+   if(note!=null){
+    double right=note.Left+note.Width-Pad+6,left=note.Left+Pad-w-6;
+    x=right+w<=area.Right-5?right:left>=area.Left+5?left:origin.X-w+16;
+    y=x==right||x==left?origin.Y-18:origin.Y+19;
+   }
+   Put(Clamp(x,area.Left+5,area.Right-w-5),Clamp(y,area.Top+5,area.Bottom-height-5),w,height);
+  }
+  static Border Divider()=>new Border{Height=1,Background=B("#E1E7EF"),Margin=new Thickness(5,6,5,6)};
+  static TextBlock Line(string s,double size=15,bool bold=false,Brush ink=null){
+   var t=Text(s,size,bold);t.TextTrimming=TextTrimming.CharacterEllipsis;t.Foreground=ink??Ink;return t;
+  }
+  static T Place<T>(T el,double left,double top=0,double right=0,double bottom=0) where T:FrameworkElement{
+   el.Margin=new Thickness(left,top,right,bottom);return el;
+  }
+  static Button ButtonFor(object content,string hint,Action run,double w,double h){
+   var b=Btn(content,hint,run,w,h);b.Focusable=true;b.ToolTip=null;
+   b.MouseEnter+=(s,e)=>{if(b.Background==Pale)b.Background=B("#D6E8FF");};
+   b.MouseLeave+=(s,e)=>{if(b.Background is SolidColorBrush fill&&fill.Color==B("#D6E8FF").Color)b.Background=Pale;};
+   return b;
+  }
+  static Button Symbol(string icon,string label,Action next){
+   var b=ButtonFor(Icon(icon,18),label,next,33,33);b.ToolTip=label;return b;
+  }
+  static Button Primary(string label,Action next,double w=100){
+   var r=Row();r.Children.Add(Icon("Plus",17));r.Children.Add(Place(Line(label,14,true,Blue),6));
+   var b=ButtonFor(r,label,next,w,33);b.Background=Pale;b.Foreground=Blue;return b;
+  }
+  static void Side(DockPanel p,FrameworkElement child,Dock side=System.Windows.Controls.Dock.Left){
+   DockPanel.SetDock(child,side);p.Children.Add(child);
+  }
+  static DockPanel LineBox(double w)=>new DockPanel{Width=w,VerticalAlignment=VerticalAlignment.Center,LastChildFill=true};
+  Button ActionRow(string text,Action action,string icon=null,FrameworkElement tail=null,int dot=-1,bool primary=false,FontFamily sample=null){
+   bool small=width<=272;
+   double w=width-(small?16:22);var r=LineBox(w-(small?16:22));
+   if(icon!=null)Side(r,Place(Icon(icon,small?16:18),0,0,small?9:12));
+   if(dot>=0)Side(r,Place(Dot(Dots[dot],9),3,0,13));
+   if(tail!=null)Side(r,Place(tail,6),System.Windows.Controls.Dock.Right);
+   var label=Line(text,small?14:15,primary,primary?Blue:null);
+   if(sample!=null)label.FontFamily=sample;
+   r.Children.Add(label);
+   var b=ButtonFor(r,text,action,w,small?32:39);
+   if(dot>=0)b.ToolTip=text;
+   if(icon=="Trash")b.Foreground=label.Foreground=B("#A73440");
+   if(primary){b.Background=Pale;b.Foreground=Blue;}return b;
+  }
+  static FrameworkElement Arrow()=>Icon("Chevron",15);
+  static ScrollViewer Scroll(FrameworkElement content){
+   var viewer=new ScrollViewer{Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false};
+   Action styleBar=()=>{
+    viewer.ApplyTemplate();
+    var bar=viewer.Template.FindName("PART_VerticalScrollBar",viewer) as ScrollBar;
+    if(bar!=null){bar.MinWidth=0;bar.Width=10;bar.Template=Editor.Slim;}
+   };
+   viewer.Loaded+=(s,e)=>styleBar();
+   styleBar();
+   return viewer;
+  }
+  StackPanel Screen(int id,string title,double h){
+   Layout(id,350,h);
+   var stack=new StackPanel{Margin=new Thickness(0,9,0,9)};
+   var head=Row();head.Children.Add(Symbol("Back","Назад",Back));head.Children.Add(Place(Line(title,20,true),6));
+   stack.Children.Add(Place(head,10,0,0,7));Root.Children.Add(Scroll(stack));return stack;
+  }
+  internal static IEnumerable<NoteWindow> Ordered()=>Cards.AsEnumerable().Reverse().OrderByDescending(w=>w.Model.LastUsed);
+  static string BodyText(Card c)=>string.Join("\n",c.Lines.Select(l=>string.Concat(l.Select(i=>i.Style==-1?" ":i.Text)).Trim()).Where(x=>x.Length>0));
+  static string NameOf(Card c,string body){
+   if(!string.IsNullOrWhiteSpace(c.Title))return c.Title.Trim();
+   if(body.Length>0)return body.Split('\n')[0];
+   return "Пустая заметка № "+(Board.Notes.IndexOf(c)+1);
+  }
+  void Go(NoteWindow n){
+   if(!Cards.Contains(n)){Library();return;}
+   Leave(()=>{n.Reveal();if(n.Model.Folded)n.Fold();Touch(n);Flush();});
+  }
+  void NewNote()=>Leave(()=>New(Board.Selected));
+  static Border ThinLine()=>new Border{Height=1,Background=B("#E1E7EF"),Margin=new Thickness(14,4,14,4)};
+  void NoteOptions(){
+   Layout(NotePage,268,321);
+   var p=new StackPanel{Margin=new Thickness(0,7,0,7)};
+   var palette=Row();palette.HorizontalAlignment=HorizontalAlignment.Center;
+   if(PaletteBook.Single)palette.Children.Add(SingleEntry());
+   else for(int i=0;i<5;i++){
+    int c=i;
+    var swatch=Dot(Dots[c],23);
+    if(note.Model.Color==c)swatch.Child=Icon("Check",16);
+    var button=ButtonFor(swatch,Names[c],()=>Leave(()=>note.Recolor(c)),44,36);
+    button.Foreground=PaletteBook.Paint(Inks[c]);button.ToolTip=Names[c];palette.Children.Add(button);
+   }
+   p.Children.Add(palette);p.Children.Add(ThinLine());
+   p.Children.Add(ActionRow("Оформление всех заметок",Design,"Type",Arrow()));
+   p.Children.Add(ActionRow(note.Model.Folded?"Развернуть":"Свернуть",()=>Leave(note.Fold),"PanelsTopLeft"));
+   p.Children.Add(ActionRow("Категория",()=>Categories(true),"Folder",Arrow()));
+   p.Children.Add(ActionRow("Прозрачность",()=>{note.Model.Transparency=(note.Model.Transparency+10)%50;note.Model.Draft=false;note.Paint();Changed();Flush();NoteOptions();},"Eye",Line(note.Model.Transparency+"%",13,false,Muted)));
+   p.Children.Add(ActionRow("Напоминание",()=>Leave(note.Alarm),"Bell"));
+   p.Children.Add(ActionRow("Все заметки",()=>{Library();FocusSearch();},"PanelsTopLeft",Arrow()));
+    p.Children.Add(ActionRow("Скрыть заметку",()=>Leave(note.Conceal),"Hidden"));
+   p.Children.Add(ActionRow("В корзину",()=>Leave(()=>Delete(note)),"Trash"));
+   Root.Children.Add(Scroll(p));
+  }
+  internal void Quick(){
+   var recent=Ordered().Where(n=>!Empty(n.Model)).Take(3).ToArray();
+   Layout(0,272,152+32*recent.Length-(recent.Length==0?27:0));
+   var content=new StackPanel{Margin=new Thickness(0,7,0,7)};
+   content.Children.Add(ActionRow("Создать заметку",NewNote,"Plus",null,-1,true));
+   if(recent.Length>0)content.Children.Add(Place(Line("Недавние",12,true,Muted),16,7,8,3));
+   foreach(var n in recent){
+    var c=n.Model;var label=NameOf(c,BodyText(c));
+    content.Children.Add(ActionRow(label,()=>Go(n),null,c.Hidden?Icon("Hidden",15):null,c.Color));
+   }
+   var end=Row();end.Children.Add(Place(Line(Cards.Count(n=>!Empty(n.Model)).ToString(),13,false,Muted),0,0,7));end.Children.Add(Arrow());
+   content.Children.Add(ActionRow("Все заметки",()=>{Library();FocusSearch();},"PanelsTopLeft",end));
+   content.Children.Add(ThinLine());
+   var footer=LineBox(width-16);
+   Side(footer,Symbol("Exit","Выйти",()=>Leave(Quit)),System.Windows.Controls.Dock.Right);
+   Side(footer,Place(Symbol("Settings","Настройки",Settings),0,0,5),System.Windows.Controls.Dock.Right);
+   var vis=Row();vis.Children.Add(Icon("Layers",16));vis.Children.Add(Place(Line("Видимость",14),9));
+   Side(footer,ButtonFor(vis,"Видимость",VisibilityPage,114,33));footer.Children.Add(new Border());
+   content.Children.Add(footer);
+   Root.Children.Add(Scroll(content));
+  }
+  internal void FocusSearch(){Search?.Focus();Search?.SelectAll();}
+  internal void Library(){
+   Layout(1,392,Board.GridView?605:545);
+   Root.RowDefinitions.Add(new RowDefinition{Height=new GridLength(182)});
+   Root.RowDefinitions.Add(new RowDefinition());
+   Root.RowDefinitions.Add(new RowDefinition{Height=new GridLength(49)});
+   var top=new StackPanel();At(Root,top,0);
+   var head=LineBox(width-32);head.Height=38;
+   if(fromQuick||note!=null)Side(head,Place(Symbol("Back","Назад",Back),0,0,2));
+   Side(head,Primary("Создать",NewNote),System.Windows.Controls.Dock.Right);
+   Side(head,Place(Symbol("Settings","Настройки",Settings),0,0,6),System.Windows.Controls.Dock.Right);
+   head.Children.Add(Line("Заметки",21,true));top.Children.Add(Place(head,0,13,0,9));
+   var box=LineBox(width-53);Side(box,Place(Icon("Search",17),0,0,8));
+   var clear=Symbol("X","Очистить поиск",()=>{Search.Clear();Search.Focus();});Side(box,clear,System.Windows.Controls.Dock.Right);
+   var field=new Grid();
+   var ph=Line("Поиск по тексту",14,false,Muted);ph.IsHitTestVisible=false;ph.Margin=new Thickness(2,0,0,0);
+   Search=new TextBox{Foreground=Ink,CaretBrush=Ink,Text=query,BorderThickness=new Thickness(0),Padding=new Thickness(0),Background=Brushes.Transparent,VerticalContentAlignment=VerticalAlignment.Center,FontSize=14};
+   AutomationProperties.SetName(Search,"Поиск по тексту");
+   field.Children.Add(ph);field.Children.Add(Search);box.Children.Add(field);
+   var searchBox=new Border{Child=box,CornerRadius=new CornerRadius(8),Background=B("#EEF2F8"),Height=35,Margin=new Thickness(15,0,15,7)};
+   top.Children.Add(searchBox);
+   Action update=()=>{query=Search.Text;ph.Visibility=query.Length==0?Visibility.Visible:Visibility.Collapsed;clear.Visibility=query.Length>0?Visibility.Visible:Visibility.Collapsed;Populate();};
+   Search.TextChanged+=(s,e)=>update();
+   var tabs=Row();
+   var labels=new[]{"Все","Закреплённые","Скрытые","Пустые"};var sizes=new[]{48,120,88,75};
+   for(int j=0;j<labels.Length;j++){
+    int k=j;
+    var b=ButtonFor(Line(labels[k],13,true,k==filter?Blue:Muted),labels[k],()=>{filter=k;Library();},sizes[k],28);
+    b.Margin=new Thickness(0,0,4,0);if(filter==k)b.Background=Pale;tabs.Children.Add(b);
+   }
+   top.Children.Add(Place(tabs,15));
+   var colors=Row();
+   if(PaletteBook.Single){color=-1;colors.Children.Add(SingleEntry(145));}
+   else for(int j=0;j<5;j++){
+    int c=j;
+    var dot=Dot(Dots[c],20);
+    if(color==c)dot.Child=Icon("Check",16);
+    var swatch=ButtonFor(dot,Names[c],()=>{color=color==c?-1:c;Library();},29,30);
+    swatch.Foreground=PaletteBook.Paint(Inks[c]);swatch.ToolTip=Names[c];colors.Children.Add(swatch);
+   }
+   var cat=Line(category==null?"Категории":category==""?"Без категории":category,13,true,category==null?Muted:Blue);
+   cat.MaxWidth=124;var categoryBtn=ButtonFor(cat,"Категории",()=>Categories(false),132,30);
+   categoryBtn.Background=category==null?B("#EEF2F8"):Pale;colors.Children.Add(Place(categoryBtn,8));
+   var reset=ButtonFor(Line("Сбросить",13,false,Blue),"Сбросить",()=>{query="";category=null;filter=0;color=-1;Library();},75,30);
+   colors.Children.Add(reset);top.Children.Add(Place(colors,13,6));
+   var listBox=new Border{BorderThickness=new Thickness(0,1,0,1),BorderBrush=B("#E1E6ED")};At(Root,listBox,1);
+   Results=Board.GridView?(Panel)new WrapPanel{ItemWidth=181,ItemHeight=117,Margin=new Thickness(9,5,0,5)}:new StackPanel{Margin=new Thickness(8,5,0,5)};
+   Scroller=Scroll(Results);listBox.Child=Scroller;
+   var bar=LineBox(width-32);
+   Side(bar,Symbol("Exit","Выйти",()=>Leave(Quit)),System.Windows.Controls.Dock.Right);
+   Side(bar,Place(Symbol(Board.GridView?"List":"Grid",Board.GridView?"Список":"Миниатюры",Swap),0,0,4),System.Windows.Controls.Dock.Right);
+   var vis=Row();vis.Children.Add(Icon("Layers",18));vis.Children.Add(Place(Line("Видимость",14),8));
+   Side(bar,ButtonFor(vis,"Видимость",VisibilityPage,120,33));
+   Side(bar,Place(Symbol("Trash","Корзина",TrashPage),6));
+   bar.Children.Add(new Border());
+   At(Root,new Border{Background=B("#F3F6FA"),CornerRadius=new CornerRadius(0,0,15,15),Child=bar},2);
+   update();
+  }
+  internal void Swap(){Board.GridView=!Board.GridView;Changed();Library();}
+  static string Normalize(string s)=>s.ToLowerInvariant().Replace('ё','е');
+  internal void Populate(){
+   Results.Children.Clear();
+   var words=Normalize(query).Split(new[]{' ','\r','\n','\t'},StringSplitOptions.RemoveEmptyEntries);
+   foreach(var n in Ordered()){
+    var c=n.Model;
+    if((filter==3)!=Empty(c)||(category!=null&&!string.Equals(c.Category,category,StringComparison.OrdinalIgnoreCase)))continue;
+    if((filter==1&&!c.Pinned)||(filter==2&&!c.Hidden)||(color>=0&&color!=c.Color))continue;
+    var body=BodyText(c);var title=NameOf(c,body);
+    string text=Normalize(title+" "+body+" "+c.Category);
+    if(!words.All(t=>text.Contains(t)))continue;
+    var preview=body;
+    if(string.IsNullOrWhiteSpace(c.Title)&&body.Length>0)preview=body.Length>title.Length?body.Substring(title.Length+1):"Без заголовка";
+    preview=preview.Length==0?"Без текста":preview.Replace("\n"," · ");
+    if(c.Category.Length>0)preview=c.Category+"  ·  "+preview;
+    var stack=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left,Width=Board.GridView?144:320};
+    var heading=LineBox(Board.GridView?144:320);
+    if(c.Hidden)Side(heading,Place(Icon("Hidden",15),5),System.Windows.Controls.Dock.Right);
+    if(c.Pinned)Side(heading,Place(Icon("Pin",15,true),5),System.Windows.Controls.Dock.Right);
+    heading.Children.Add(Line(title,Board.GridView?14:15,true));stack.Children.Add(heading);
+    var snippet=Place(Line(preview,13,false,Muted),0,4);
+    stack.Children.Add(snippet);
+    Button entry;
+    if(Board.GridView){
+     snippet.TextWrapping=TextWrapping.Wrap;snippet.Height=36;snippet.LineHeight=18;
+     var tile=new Border{Width=168,Height=105,CornerRadius=new CornerRadius(10),BorderThickness=new Thickness(1),BorderBrush=B("#16000000"),Background=new LinearGradientBrush(B("#FCFDFF").Color,PaletteBook.Paint(Ui.Colors[c.Color]).Color,90){Opacity=Dark?.12:.32}};
+     var top=new DockPanel();
+     Side(top,new Border{Height=13,Background=PaletteBook.Paint(Ui.Colors[c.Color]),CornerRadius=new CornerRadius(9,9,0,0)},System.Windows.Controls.Dock.Top);
+     top.Children.Add(Place(stack,11,0,11));tile.Child=top;
+     entry=ButtonFor(tile,title,()=>Go(n),172,110);
+    }else{
+     var r=LineBox(340);
+     Side(r,Place(new Border{Width=5,Height=35,CornerRadius=new CornerRadius(3),Background=PaletteBook.Paint(Dots[c.Color]),VerticalAlignment=VerticalAlignment.Center},0,0,12));
+     r.Children.Add(stack);entry=ButtonFor(r,title,()=>Go(n),356,59);
+    }
+    entry.Tag=c.Id;entry.HorizontalAlignment=Board.GridView?HorizontalAlignment.Center:HorizontalAlignment.Left;
+    Results.Children.Add(entry);
+   }
+   if(Results.Children.Count==0)Results.Children.Add(Place(Line("Заметок не найдено",14,false,Muted),12,18));
+   Scroller.ScrollToTop();
+  }
+  internal void VisibilityPage(){
+   previous=page;
+   var examples=Cards.Any(n=>n.Model.Example&&!n.Model.Hidden);var p=Screen(3,"Видимость",examples?308:269);
+   Action<int> choose=mode=>Leave(()=>{
+    foreach(var n in Cards){
+     if(mode==0){if(!Empty(n.Model))n.Reveal();}
+     else if(mode==1||mode==2&&n.Model.Example||mode==3&&Empty(n.Model)){n.Hide();n.Model.Hidden=true;}
+    }
+    Changed();Flush();
+   });
+   p.Children.Add(ActionRow("Показать все",()=>choose(0),"Eye"));
+   p.Children.Add(ActionRow("Скрыть все",()=>choose(1),"Hidden"));
+   if(examples)p.Children.Add(ActionRow("Скрыть примеры",()=>choose(2),"Layers"));
+   p.Children.Add(ActionRow("Скрыть пустые",()=>choose(3),"PanelsTopLeft"));
+   p.Children.Add(ActionRow("Выровнять заметки",()=>Leave(()=>AlignNotes()),"Grid"));
+   p.Children.Add(Divider());
+   p.Children.Add(ActionRow(Board.DockHidden?"Показать панель":"Скрыть панель в трей",()=>Leave(Board.DockHidden?(Action)ShowDock:HideDock),"PanelsTopLeft"));
+  }
+  static Border Switch(bool enabled){
+   return new Border{Width=34,Height=19,Background=enabled?B("#2073B8"):B("#B8C2CE"),CornerRadius=new CornerRadius(10),Padding=new Thickness(3),
+    Child=new Border{Background=Brushes.White,Width=13,Height=13,CornerRadius=new CornerRadius(7),HorizontalAlignment=enabled?HorizontalAlignment.Right:HorizontalAlignment.Left}};
+  }
+  internal void Settings(){
+   if(page==0||page==1)previous=page;
+   bool rail=IsRail(Board.DockStyle);
+   var panel=Screen(2,"Настройки",rail?679:562);
+   panel.Children.Add(PaletteEntry());
+   var labels=new[]{"Шрифт","Размер текста","Панель создания","Край экрана"};
+   var values=new[]{FontLabels[Board.Typeface],Board.TextSize.ToString(),Styles[Board.DockStyle],Edges[Board.Edge]};
+   for(int j=0;j<(rail?4:3);j++){
+    int k=j;var tail=Row();var value=Line(values[k],13,false,Muted);value.MaxWidth=159;tail.Children.Add(value);tail.Children.Add(Place(Arrow(),6));
+    panel.Children.Add(ActionRow(labels[k],()=>Choices(k),null,tail));
+   }
+   panel.Children.Add(Divider());
+   if(rail){
+    panel.Children.Add(ActionRow("Звук отрыва",()=>{Board.PaperSound=!Board.PaperSound;Changed();Flush();Settings();},null,Switch(Board.PaperSound)));
+    panel.Children.Add(ActionRow("Колонка поверх окон",()=>{Dock.Topmost=Board.RailTopmost=!Board.RailTopmost;LowerRail();Changed();Flush();Settings();},null,Switch(Board.RailTopmost)));
+   }
+   panel.Children.Add(ActionRow("Тёмная тема",ToggleTheme,null,Switch(Dark)));
+   panel.Children.Add(ActionRow("Анимация",()=>{Board.ReduceMotion=!Board.ReduceMotion;Changed();Flush();Settings();},null,Switch(!Board.ReduceMotion)));
+   panel.Children.Add(ActionRow("Открывать при напоминании",()=>{Board.OpenOnReminder=!Board.OpenOnReminder;Changed();Flush();Settings();},null,Switch(Board.OpenOnReminder)));
+   panel.Children.Add(ActionRow("Создать по Ctrl + Alt + N",()=>{Board.HotkeyOff=!Board.HotkeyOff;SetupHotkey();Changed();Flush();Settings();},null,Switch(!Board.HotkeyOff)));
+   panel.Children.Add(ActionRow("Запуск при входе в Windows",()=>{ToggleStartup();Settings();},null,Switch(Startup())));
+   panel.Children.Add(Divider());
+   panel.Children.Add(ActionRow("Как пользоваться",()=>Leave(OpenGuide),"PanelsTopLeft"));
+   panel.Children.Add(ActionRow("Обновления",UpdatePage,"Layers",Arrow()));
+   panel.Children.Add(ActionRow("Папка с заметками",()=>Leave(OpenFolder),"Folder"));
+  }
+  internal void Choices(int k,bool local=false){
+   if(k==2){
+    var menu=Screen(4,"Панель создания",204);
+    foreach(var idx in new[]{Rail,ClassicRail}){
+     int id=idx;var btn=ActionRow(Styles[id],()=>{SwitchDock(id);Settings();},null,id==Board.DockStyle?Icon("Check",16):null);
+     if(id==Board.DockStyle)btn.Background=Pale;menu.Children.Add(btn);
+    }
+    menu.Children.Add(ThinLine());
+    menu.Children.Add(ActionRow("Другие варианты",()=>{
+     var other=Screen(11,"Другие варианты",187);
+     for(int j=0;j<3;j++){int id=j;other.Children.Add(ActionRow(Styles[id],()=>{SwitchDock(id);Settings();},null,id==Board.DockStyle?Icon("Check",16):null));}
+    },"Layers",Arrow()));
+    return;
+   }
+   var labels=new[]{"Шрифт","Размер текста","Панель создания","Край экрана"};
+   var items=new[]{FontLabels,new[]{"13","14","15 — компактный","16","17","18 — крупный"},Styles,Edges}[k];
+   int current=new[]{Board.Typeface,Board.TextSize-13,Board.DockStyle,Board.Edge}[k];
+   StackPanel p;
+   if(local){
+    Layout(NoteChoices,248,266);
+    p=new StackPanel{Margin=new Thickness(0,7,0,7)};
+    var head=Row();head.Children.Add(Symbol("Back","Назад",Back));head.Children.Add(Place(Line(labels[k],16,true),4));
+    p.Children.Add(Place(head,7));p.Children.Add(Place(Line("Для всех заметок",12,false,Muted),16,0,0,5));
+    Root.Children.Add(Scroll(p));
+   }else p=Screen(4,labels[k],items.Length*39+68);
+   for(int j=0;j<items.Length;j++){
+    int c=j;
+    var b=ActionRow(items[c],()=>{
+     if(k==0)SetType(c,Board.TextSize);
+     if(k==1)SetType(Board.Typeface,c+13);
+     if(k==2)SwitchDock(c);
+     if(k==3){Board.Edge=c;Board.EdgeOffset=.5;DrawDock();Changed();Flush();}
+     if(local)Design();else Settings();
+    },null,c==current?Icon("Check",17):null,sample:k==0?new FontFamily(Families[c]):null);
+    if(c==current)b.Background=Pale;
+    p.Children.Add(b);
+   }
+  }
+ }
+}
+}
+
+

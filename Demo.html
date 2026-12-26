@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PastelStickers · Попробуйте оторвать листок</title><style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;font:15px/1.45 'Segoe UI',sans-serif;color:#202936;user-select:none;background:#d8e6ff}
+button{color:inherit;border:0;background:transparent;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;font:inherit;border-radius:8px;padding:0;touch-action:none}
+button:hover{background:#1b365910}button:focus-visible{outline:2px solid #096ec7;outline-offset:3px}svg{display:block;flex-shrink:0}
+.swatches{display:flex;gap:10px;justify-content:center;align-items:center;padding:11px 14px;border-radius:16px}
+.swatches button{width:22px;height:22px;border-radius:50%;background:var(--p);border:1px solid #0001}
+.swatches button:hover,.swatches .on{outline:1.5px solid #526478;outline-offset:2px}
+.note{position:absolute;width:min(300px,86vw);height:min(192px,44vh);border-radius:12px;box-shadow:0 2px 5px #14253813,0 9px 23px -4px #172a5040;overflow:hidden;background:linear-gradient(135deg,white,color-mix(in srgb,var(--p) 17%,white));display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;justify-content:space-between;height:37px;flex-shrink:0;cursor:grab;background:var(--p);position:relative;padding:0 6px;color:#30303a;touch-action:none;box-shadow:inset 0 1px #fff7}
+.bar button{width:28px;height:28px}.bar .actions{display:flex}.bar .pin svg{transform:rotate(38deg)}.pinned .pin svg{fill:currentColor}
+.bar>svg{position:absolute;left:50%;transform:translateX(-50%);opacity:.5}
+.inside{padding:10px 16px 13px;flex:1;overflow:auto;scrollbar-width:thin}
+[contenteditable]{user-select:text;outline:0;cursor:text;overflow-wrap:anywhere;min-height:1.4em}
+[contenteditable]:empty:before{content:attr(data-hint);color:#89919d;font-weight:400}
+.title{font-size:18px;line-height:1.28;font-weight:600;margin-bottom:6px;letter-spacing:-.2px}
+.body{line-height:1.5;min-height:76px}
+.note .swatches{position:absolute;right:8px;top:40px}
+.note .swatches[hidden]{display:none}
+#tip{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);color:#293d57;background:#ffffffde;padding:7px 16px;border-radius:18px;font-size:13px;max-width:95%;white-space:nowrap;pointer-events:none;z-index:23000}
+.flight{position:absolute;z-index:25000;pointer-events:none;border-radius:5px;transform-origin:50% 12%;background:linear-gradient(#00000007 18%,#fff4 19%,transparent 65%),var(--p);box-shadow:0 16px 26px #16264132;overflow:hidden}
+.flight:after{width:34px;height:34px}
+main.grabbing *{cursor:grabbing!important;user-select:none!important}
+
+body{background:#374251}
+main{width:100%;height:100vh;overflow:hidden;position:relative;background:radial-gradient(ellipse at 75% 4%,#7d8893 0%,transparent 62%),linear-gradient(153deg,#495868,#2c3643 75%)}
+main:before,main:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(130deg,#232f3d16,#151e2f80);clip-path:polygon(0 70%,27% 62%,55% 48%,73% 44%,100% 31%,100% 100%,0 100%)}
+main:after{background:linear-gradient(161deg,transparent 58%,#0b172a88);clip-path:polygon(0 62%,25% 69%,49% 73%,90% 82%,100% 86%,100% 100%,0 100%)}
+.note{width:min(300px,calc(100vw - 72px));height:min(182px,40vh);font-size:16px;box-shadow:0 2px 4px #07112514,0 11px 22px -6px #0f17294a}
+.title{font-size:20px;letter-spacing:-.3px}.body{white-space:pre-wrap;min-height:44px}
+.bar{height:30px;padding:0 4px;color:#303641c9}
+.bar button{width:27px;height:26px}
+.thin .bar{background:none;border-top:7px solid var(--p);height:29px}
+.thin .bar button{height:22px}
+.inside{padding:10px 16px}
+.glass{background:#fafcff;box-shadow:0 4px 16px #0c193333}
+#source{position:absolute;top:50%;left:0;transform:translateY(-50%);z-index:22000;touch-action:none;width:30px;height:48px}
+#source.slim{height:184px;width:13px}
+#papers{position:absolute;left:0;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;justify-content:center;gap:6px;visibility:hidden;opacity:0;pointer-events:none}
+#source.slim #papers,#source.open #papers{visibility:visible;opacity:1;pointer-events:auto}
+#source.open #papers{animation:appear .14s ease-out}
+@keyframes appear{from{transform:translate(-15px,-50%);opacity:.2}}
+#stack{display:block;width:30px;height:48px;border-radius:0 6px 6px 0;position:relative;cursor:grab}
+#stack:hover{background:none}
+#stack i{position:absolute;left:0;background:var(--p);height:32px;border-radius:0 6px 6px 0;box-shadow:0 1px 3px #16213424;display:grid;place-items:center}
+#source.slim #stack,#source.open #stack{visibility:hidden}
+.take{width:39px;height:32px;background:var(--p);position:relative;border-radius:0 6px 6px 0;transition:width .14s ease;cursor:grab;box-shadow:inset 0 1px #ffffff45,0 2px 5px #0b1c321f}
+.take:hover,.take:focus-visible{width:58px;background:var(--p)}
+.take:after,.flight:after{content:'';position:absolute;bottom:0;right:0;width:10px;height:10px;background:linear-gradient(135deg,#fff9 49%,var(--d) 50%);border-radius:8px 0 5px 0}
+.flight:after{width:28px;height:28px}
+.take svg{opacity:.42}
+#source.slim:not(.open) .take{width:10px;background:var(--d)}
+#source.slim:not(.open) .take:after,#source.slim:not(.open) svg{display:none}
+#tip{white-space:normal;text-align:center;padding:5px 13px;width:max-content;max-width:95%;bottom:8px}
+#tip:empty{display:none}
+@media(max-width:350px){.note{width:calc(100vw - 56px);font-size:14px}.title{font-size:17px}.inside{padding:9px 12px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+body{margin:0}main{height:calc(100vh - 60px)}
+footer{height:60px;background:#1a2535;color:#e3edff;display:flex;align-items:center;justify-content:center;gap:25px;padding:0 12px;font:14px "Segoe UI",sans-serif}footer b{color:#ffe88c;font-size:16px}footer button{border:1px solid #ffffff40;color:#fff;padding:6px 12px;border-radius:7px;cursor:pointer;font:inherit;width:auto}footer button:hover{background:#ffffff24}
+@media(max-width:730px){footer b{display:none}footer{gap:10px;font-size:12px}}
+</style>
+<main><div id="source"><button id="stack" aria-label="Раскрыть стопку"></button><div id="papers"></div></div><div id="tip"></div></main><footer><b>PastelStickers · Демо</b><span>Потяните цветной листок слева. Изменения не сохраняются.</span><button onclick="initial()">Сбросить</button></footer>
+<script>
+const icons={"PanelLeft":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>","Plus":"<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>","Layers":"<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\"/><path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\"/><path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\"/>","Pin":"<path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>","Ellipsis":"<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/>","X":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>","GripHorizontal":"<circle cx=\"12\" cy=\"9\" r=\"1\"/><circle cx=\"19\" cy=\"9\" r=\"1\"/><circle cx=\"5\" cy=\"9\" r=\"1\"/><circle cx=\"12\" cy=\"15\" r=\"1\"/><circle cx=\"19\" cy=\"15\" r=\"1\"/><circle cx=\"5\" cy=\"15\" r=\"1\"/>","GripVertical":"<circle cx=\"9\" cy=\"12\" r=\"1\"/><circle cx=\"9\" cy=\"5\" r=\"1\"/><circle cx=\"9\" cy=\"19\" r=\"1\"/><circle cx=\"15\" cy=\"12\" r=\"1\"/><circle cx=\"15\" cy=\"5\" r=\"1\"/><circle cx=\"15\" cy=\"19\" r=\"1\"/>","PanelsTopLeft":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"M9 21V9\"/>","RotateCcw":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/>"};
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],stage=$('main'),src=$('#source'),tip=$('#tip');
+const icon=(n,s=17)=>'<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[n]+'</svg>';
+const colors=['#fff1a7','#cbf1bd','#c1e6ff','#ffcfe1','#ffdab0'],names=['Жёлтый','Зелёный','Голубой','Розовый','Оранжевый'],shade=['#dfbc51','#8cc884','#7ebde6','#e59bb4','#eead65'];
+let mode=0,chosen=0,z=1,drag,placed=0;
+function paint(el,c){el.style.setProperty('--p',colors[c]);el.style.setProperty('--d',shade[c]);el.dataset.color=c}
+function button(n,title,fn,size=17){const b=document.createElement('button');b.innerHTML=icon(n,size);b.title=title;b.setAttribute('aria-label',title);if(fn)b.onclick=fn;return b}
+function palette(s,choose){const p=document.createElement('div');p.className='swatches glass';colors.forEach((v,i)=>{const b=document.createElement('button');paint(b,i);b.title=names[i];b.setAttribute('aria-label',b.title);b.classList.toggle('on',i===s);b.onclick=()=>{choose(i);p.querySelectorAll('button').forEach((el,k)=>el.classList.toggle('on',i===k))};p.append(b)});return p}
+function raise(n){n.style.zIndex=++z+(n.classList.contains('pinned')?10000:0)}
+const bound=(v,a,b)=>Math.max(a,Math.min(v,b))
+function place(n,x,y){
+ const w=n.offsetWidth,h=n.offsetHeight;
+ x=bound(x,Math.min(39,stage.clientWidth-w-5),stage.clientWidth-w-5);y=bound(y,5,stage.clientHeight-h-5);
+ n.style.left=x+'px';n.style.top=y+'px'
+}
+function defaultPlace(c){const k=(placed%5)*23;add(c,stage.clientWidth/2-135+k,stage.clientHeight*.27+k)}
+function add(c,x,y,example=false){
+ const n=document.createElement('article');n.className='note';paint(n,c);
+ n.innerHTML='<div class="bar">'+'<div class="actions"></div></div><div class="inside"><div class="title" contenteditable="plaintext-only" data-hint="Заголовок" spellcheck="false"></div><div class="body" contenteditable="plaintext-only" data-hint="Текст заметки" spellcheck="false"></div></div>';
+ const [title,body]=[n.querySelector('.title'),n.querySelector('.body')];
+ const bar=n.querySelector('.bar'),actions=n.querySelector('.actions'),p=palette(c,k=>{paint(n,k);p.hidden=true});n.append(p);p.hidden=true;
+ const pin=button('Pin','Закрепить поверх других заметок',()=>{n.classList.toggle('pinned');raise(n)},16);pin.className='pin';
+ bar.prepend(button('Plus','Создать ещё одну',()=>defaultPlace(+n.dataset.color),19));
+ actions.append(pin,button('Ellipsis','Цвет',()=>p.hidden=!p.hidden,18),button('X','Убрать с пробного стола',()=>{n.remove();$('#tray')?.remove()},16));
+ title.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();body.focus()}};
+ stage.append(n);raise(n);place(n,x,y);
+ if(example){title.textContent=example[0];body.textContent=example[1];return}
+ placed++;hint();title.focus({preventScroll:true});
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)n.animate([{transform:'scale(1.025) rotate(-1deg)',boxShadow:'0 18px 34px #16253a39'},{transform:'scale(1)'}],{duration:215,easing:'ease-out'})
+}
+function point(e){let r=stage.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
+stage.onpointerdown=e=>{
+ if(drag||e.button!==0)return;
+ if(!e.target.closest('#tray'))$('#tray')?.remove();
+ if(!e.target.closest('.swatches'))all('.note .swatches').forEach(p=>p.hidden=true);
+ if(!e.target.closest('#source'))src.classList.remove('open');const srcEl=e.target.closest('.take'),n=e.target.closest('.note');
+ if(n)raise(n);
+ if(!srcEl&&(!n||!e.target.closest('.bar')||e.target.closest('button')))return;
+ e.preventDefault();const [x,y]=point(e);const el=srcEl||n;
+ drag={el,n,x,y,id:e.pointerId,dx:x-el.offsetLeft,dy:y-el.offsetTop,dist:0,c:+el.dataset.color};stage.setPointerCapture(e.pointerId)
+}
+stage.onpointermove=e=>{
+ const d=drag;if(!d||e.pointerId!==d.id)return;
+ const [x,y]=point(e),dx=x-d.x,dy=y-d.y;
+ d.dist=Math.hypot(dx,dy);if(!d.started&&d.dist<5)return;
+ d.started=true;stage.classList.add('grabbing');
+ if(d.n){delete d.n.dataset.slot;place(d.n,x-d.dx,y-d.dy);return}
+ if(!d.f){d.f=document.createElement('div');d.f.className='flight';paint(d.f,d.c);stage.append(d.f)}
+ const r=d.el.getBoundingClientRect(),a=stage.getBoundingClientRect(),t=Math.min(d.dist/116,1),p=1-(1-t)**2;
+ const w=r.width+(Math.min(300,innerWidth*.86)-r.width)*p,h=r.height+(Math.min(192,innerHeight*.44)-r.height)*p;
+ const l=(r.left-a.left)*(1-p)+(x-w*.5)*p,top=(r.top-a.top)*(1-p)+(y-18)*p;
+ Object.assign(d.f.style,{width:w+'px',height:h+'px',left:l+'px',top:top+'px',transform:'perspective(800px) rotateX('+(22*Math.sin(t*Math.PI))+'deg) rotate('+bound(dx*.024,-4,4)+'deg)'});
+ tip.textContent=d.dist<48?'Потяни ещё немного':valid(e)?'Отпусти, чтобы приклеить · Esc для отмены':'Верни листок на рабочий стол'
+}
+function valid(e){const [x,y]=point(e),r=src.getBoundingClientRect();return y>0&&y<stage.clientHeight&&x>0&&x<stage.clientWidth&&!(e.clientX>r.left-3&&e.clientX<r.right+3&&e.clientY>r.top-3&&e.clientY<r.bottom+3)}
+function cancel(){if(!drag)return;const d=drag;drag=null;if(stage.hasPointerCapture(d.id))stage.releasePointerCapture(d.id);d.f?.remove();stage.classList.remove('grabbing');hint()}
+stage.onpointerup=e=>{
+ const d=drag;if(!d||e.pointerId!==d.id)return;
+ const [x,y]=point(e),ok=valid(e);cancel();if(d.n)return;src.classList.remove("open");
+ if(!d.started)defaultPlace(d.c);
+ else if(d.dist>=48&&ok)add(d.c,x-Math.min(300,innerWidth*.86)/2,y-18)
+}
+stage.onpointercancel=stage.onlostpointercapture=cancel;window.onblur=cancel;
+document.onkeydown=e=>{if(e.key==='Escape'){cancel();src.classList.remove('open');all('.note .swatches').forEach(p=>p.hidden=true);document.activeElement?.blur()}};
+src.addEventListener('click',e=>{const button=e.target.closest('.take');if(button&&e.detail===0)defaultPlace(+button.dataset.color)});
+window.onresize=()=>all('.note').forEach(n=>place(n,n.offsetLeft,n.offsetTop));
+
+function hint(){tip.textContent=''}
+mode=0;
+const dots=['#ffe470','#99df8b','#87ccff','#ffa8ca','#ffb574'];
+const stack=$('#stack');
+src.classList.toggle('slim',mode===0);
+stage.classList.toggle('thin',mode===1);
+let timer;
+function open(){clearTimeout(timer);src.classList.add('open')}
+function closeSoon(){timer=setTimeout(()=>{if(!drag&&!src.matches(':focus-within'))src.classList.remove('open')},230)}
+src.onpointerenter=e=>{if(e.pointerType==='mouse')open()};
+src.onpointerleave=closeSoon;
+src.onfocusin=open;src.onfocusout=closeSoon;stack.onclick=open;
+stack.onpointerdown=e=>{e.preventDefault();open()};
+dots.forEach((v,i)=>{
+ const layer=document.createElement('i');layer.style.cssText='--p:'+v+';top:'+i*4+'px;width:'+(30-i)+'px;z-index:'+(5-i);
+ if(!i)layer.innerHTML=icon('Plus',17);stack.append(layer);
+ const b=button('GripVertical',names[i]+' листок',null,15);b.className='take';paint(b,i);b.style.setProperty('--d',v);$('#papers').append(b)
+});
+function fit(){
+ all('.note').forEach(n=>{
+  if(n.dataset.slot){
+   const x=(stage.clientWidth-n.offsetWidth)/2+17,y=stage.clientHeight/2;
+   if(stage.clientWidth>760)place(n,x+(n.dataset.slot==='top'?-162:162),y-n.offsetHeight/2+(n.dataset.slot==='top'?-42:42));else place(n,x,n.dataset.slot==='top'?y-n.offsetHeight-10:y+10)
+  }else place(n,n.offsetLeft,n.offsetTop);
+ });
+}
+window.onresize=fit;
+new ResizeObserver(fit).observe(stage);
+function initial(){
+ cancel();placed=0;z=1;all('.note').forEach(n=>n.remove());src.classList.remove('open');
+ add(0,0,0,['Идеи для сайта','Снять короткое видео о том, как мы делаем посуду.']);
+ stage.lastElementChild.dataset.slot='top';
+ add(2,0,0,['Проверить работы','Проставить оценки и ответить на вопросы.']);
+ stage.lastElementChild.dataset.slot='bottom';fit();
+}
+initial();
+window.addEventListener('message',e=>{
+ if(e.source!==parent)return;
+ if(e.data==='reset')initial();
+});
+</script></html>
