@@ -71,7 +71,7 @@ public static partial class Host {
     Board=new Board{CompactLayout=true};Board.Notes.Add(new Card{X=SystemParameters.WorkArea.Left+85,Y=SystemParameters.WorkArea.Top+80,Draft=true}.Line(""));
 #endif
     Data.Save(Board);
-   }else if(!File.Exists(Data.FileName+".before-1.9"))File.Copy(Data.FileName,Data.FileName+".before-1.9");
+   }else if(!File.Exists(Data.FileName+".before-1.10"))File.Copy(Data.FileName,Data.FileName+".before-1.10");
    if(!Board.CompactLayout&&UpgradeLayout(Board)){
 
     string previous=Data.FileName+".before-1.1";
@@ -109,13 +109,14 @@ public static partial class Host {
    if(!Board.DockHidden){Dock.Show();LowerRail();}
    app.Deactivated+=(s,e)=>LowerRail();
    loading=false;
+   CreateHub();
    SetupHotkey();
    app.Exit+=(s,e)=>RemoveHotkey();
    if(!Board.HideTips&&SlimRail&&!Board.DockHidden)Dock.Sheet.ToolTip="Потяните листок. Shift + перетаскивание двигает колонку. Правая кнопка открывает меню.";
    #if !TEST
    app.Dispatcher.BeginInvoke(new Action(()=>{OfferGuide();StartUpdates();}));
 #endif
-   registration=ThreadPool.RegisterWaitForSingleObject(wake,(s,t)=>app.Dispatcher.BeginInvoke(new Action(ShowDock)),null,Timeout.Infinite,false);
+   registration=ThreadPool.RegisterWaitForSingleObject(wake,(s,t)=>app.Dispatcher.BeginInvoke(new Action(RestoreHub)),null,Timeout.Infinite,false);
    clock=new DispatcherTimer{Interval=TimeSpan.FromSeconds(2)};clock.Tick+=(s,e)=>Tick();clock.Start();
    if(recovered)Warn("Заметки восстановлены из резервной копии. Предыдущий файл сохранён отдельно.");
    SystemEvents.DisplaySettingsChanged+=DisplayChanged;
@@ -201,7 +202,7 @@ public static partial class Host {
   Board.DockX=Dock.Left+Surface.Pad;Board.DockY=Dock.Top+Surface.Pad;Changed();
  }
  static void CreateDock(){
-  Dock=new Surface{Title="Стикеры",ShowInTaskbar=true,ShowActivated=false};
+  Dock=new Surface{Title="Стикеры",ShowInTaskbar=false,ShowActivated=false};
   Dock.Put(Board.DockX,Board.DockY,PanelWidth(Board.DockStyle),48);
   Dock.Sheet.MouseLeftButtonDown+=(s,e)=>{if(!IsRail(Board.DockStyle))Dock.MoveByMouse(s,e);};
   ConnectPull();

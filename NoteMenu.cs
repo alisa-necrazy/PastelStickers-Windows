@@ -29,7 +29,7 @@ public static partial class Host {
   readonly bool fromQuick;
   readonly NoteWindow note;
   const int NotePage=5,NoteChoices=6;
-  readonly Rect area;
+  Rect area;
   readonly Point origin;
   bool closing,confirming;
   int page,previous,filter;
@@ -46,7 +46,8 @@ public static partial class Host {
   static Brush Pale=>Dark?NightPale:DayPale;
   static readonly Brush NightPale=B("#29476A"),DayPale=BrushesFromDay();
   static Brush BrushesFromDay()=>new SolidColorBrush(Color.FromRgb(230,240,255));
-  internal NoteMenu(bool quick,NoteWindow source){
+  internal NoteMenu(bool quick,NoteWindow source,bool isHub=false){
+   shell=isHub;
    note=source;
    fromQuick=quick;Title="Меню стикеров";Topmost=true;Resources["Ink"]=Ink;
    Sheet.Background=B("#FCFDFF");Sheet.CornerRadius=new CornerRadius(16);
@@ -57,6 +58,7 @@ public static partial class Host {
     origin=new Point(note.Left+note.Width-Pad-51,note.Top+Pad+18);
    }
    area=Work(origin.X,origin.Y,0,0);
+   if(shell)ConfigureHub();
    Closed+=(s,e)=>{EndPreview();closing=true;if(CurrentMenu==this)CurrentMenu=null;};
    Deactivated+=(s,e)=>{if(!closing&&!confirming)Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{if(!IsActive&&!confirming)Dismiss();}));};
    PreviewKeyDown+=(s,e)=>{
@@ -68,7 +70,7 @@ public static partial class Host {
    };
    if(note!=null)NoteOptions();else if(quick)Quick();else Library();
   }
-  internal void Dismiss(){if(!closing&&!Quitting){closing=true;Close();}}
+  internal void Dismiss(){if(shell){MinimizeHub();return;}if(!closing&&!Quitting){closing=true;Close();}}
   void Leave(Action next){Dismiss();next();}
   void Back(){
    if(page==PalettePage){ExitPalette();return;}
@@ -97,6 +99,7 @@ public static partial class Host {
     x=right+w<=area.Right-5?right:left>=area.Left+5?left:origin.X-w+16;
     y=x==right||x==left?origin.Y-18:origin.Y+19;
    }
+   if(shell){x=area.Left+(area.Width-w)/2;y=area.Top+(area.Height-height)/2;}
    Put(Clamp(x,area.Left+5,area.Right-w-5),Clamp(y,area.Top+5,area.Bottom-height-5),w,height);
   }
   static Border Divider()=>new Border{Height=1,Background=B("#E1E7EF"),Margin=new Thickness(5,6,5,6)};
@@ -221,9 +224,11 @@ public static partial class Host {
    var top=new StackPanel();At(Root,top,0);
    var head=LineBox(width-32);head.Height=38;
    if(fromQuick||note!=null)Side(head,Place(Symbol("Back","Назад",Back),0,0,2));
+   if(shell)head.MouseLeftButtonDown+=MoveByMouse;
+   if(shell)Side(head,Place(Symbol("X","Свернуть коллекцию",Dismiss),4),System.Windows.Controls.Dock.Right);
    Side(head,Primary("Создать",NewNote),System.Windows.Controls.Dock.Right);
    Side(head,Place(Symbol("Settings","Настройки",Settings),0,0,6),System.Windows.Controls.Dock.Right);
-   head.Children.Add(Line("Заметки",21,true));top.Children.Add(Place(head,0,13,0,9));
+   head.Children.Add(Line(shell?"Все заметки":"Заметки",shell?19:21,true));top.Children.Add(Place(head,0,13,0,9));
    var box=LineBox(width-53);Side(box,Place(Icon("Search",17),0,0,8));
    var clear=Symbol("X","Очистить поиск",()=>{Search.Clear();Search.Focus();});Side(box,clear,System.Windows.Controls.Dock.Right);
    var field=new Grid();
@@ -277,7 +282,7 @@ public static partial class Host {
    var words=Normalize(query).Split(new[]{' ','\r','\n','\t'},StringSplitOptions.RemoveEmptyEntries);
    foreach(var n in Ordered()){
     var c=n.Model;
-    if((filter==3)!=Empty(c)||(category!=null&&!string.Equals(c.Category,category,StringComparison.OrdinalIgnoreCase)))continue;
+    if((!(shell&&filter==0)&&(filter==3)!=Empty(c))||(category!=null&&!string.Equals(c.Category,category,StringComparison.OrdinalIgnoreCase)))continue;
     if((filter==1&&!c.Pinned)||(filter==2&&!c.Hidden)||(color>=0&&color!=c.Color))continue;
     var body=BodyText(c);var title=NameOf(c,body);
     string text=Normalize(title+" "+body+" "+c.Category);

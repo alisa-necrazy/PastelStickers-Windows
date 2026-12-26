@@ -72,7 +72,7 @@ public class Surface:Window {
  public Border Sheet;
  public Grid Root;
  public Surface(){
-  WindowStyle=WindowStyle.None;AllowsTransparency=true;ResizeMode=ResizeMode.NoResize;Background=Brushes.Transparent;
+  Switcher.Register(this);WindowStyle=WindowStyle.None;AllowsTransparency=true;ResizeMode=ResizeMode.NoResize;Background=Brushes.Transparent;
   ShowInTaskbar=false;WindowStartupLocation=WindowStartupLocation.Manual;FontFamily=new FontFamily("Segoe UI");
   Resources["Ink"]=Ui.B("#252525");Foreground=Ui.B("#252525");
   UseLayoutRounding=true;TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);

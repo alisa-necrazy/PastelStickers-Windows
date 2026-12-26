@@ -19,7 +19,7 @@ internal sealed class PaperVisual:Window {
  double distance;
  int side;
  public PaperVisual(int color){
-  Width=410;Height=308;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
+  Switcher.Register(this);Width=410;Height=308;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
   WindowStartupLocation=WindowStartupLocation.Manual;AllowsTransparency=true;Background=Brushes.Transparent;
   IsHitTestVisible=false;ShowInTaskbar=false;ShowActivated=false;Topmost=true;Focusable=false;
   surface=new Curl(color);Content=surface;

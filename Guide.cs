@@ -1,38 +1,50 @@
 using System;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
 using static Stickers.Ui;
 
 namespace Stickers {
 public static partial class Host {
  internal static Guide Tour;
- internal static void OfferGuide(){if(!Board.TutorialSeen)OpenGuide();}
+ internal static void OfferGuide(){if(!Board.PracticeSeen)OpenGuide();}
  internal static void OpenGuide(){
   if(Tour==null){Tour=new Guide();Tour.Show();}
   Tour.Activate();
  }
  internal sealed class Guide:Surface {
-  internal int Step;
-  readonly string[] titles={"Создайте первый стикер","Оставьте важное на виду","Составьте список дел","Верните скрытую заметку","Подберите свои цвета"};
+  readonly string[] titles={"Оторвите стикер","Закрепите заметку","Отметьте дело","Добавьте напоминание","Смените цвет","Спрячьте и верните листок"};
   readonly string[] hints={
-   IsRail(Board.DockStyle)?"Потяните цветной язычок от края экрана или нажмите на него. Просто начните печатать. Текст сохранится сам.":"Нажмите «+» на стикере или выберите цвет на панели создания. Записи сохраняются автоматически.",
-   "Перетащите заметку за верхнюю полоску. Нажмите на булавку, чтобы оставить её поверх других окон.",
-   "Нажмите Ctrl + Shift + L для галочек. Колокольчик внизу задаёт напоминание. Оно сработает, пока «Стикеры» запущены.",
-   "Крестик скрывает заполненную заметку. Чтобы вернуть её, нажмите правой кнопкой на значок у часов и выберите «Все заметки».",
-   "Нажмите на значок у часов правой кнопкой, затем на шестерёнку → «Цвет стикеров». Выберите палитру или один цвет для всех."};
+   "Перетащите цветной язычок слева в область с пунктиром. Ещё можно нажать на язычок или выбрать его клавишей Tab и нажать Enter.",
+   "Нажмите на булавку в правом верхнем углу. Закреплённая заметка остаётся поверх других окон.",
+   "Отметьте «Купить билет» галочкой. В своих заметках список дел можно создать через Ctrl + Shift + L.",
+   "Нажмите на колокольчик внизу и выберите время. В этом примере настоящее уведомление не появится.",
+   "Откройте меню «…» на стикере и выберите другой цвет. Общая палитра доступна в настройках.",
+   "Нажмите крестик на стикере. Затем верните его из списка «Все заметки»."};
+  readonly string[] success={"Готово! На рабочем столе текст и положение листка сохраняются автоматически.","Булавка включена. Нажмите на неё ещё раз, чтобы снять закрепление.","Готово! Галочка и зачёркивание показывают выполненное дело.","Время выбрано. Для настоящих напоминаний оставляйте «Стикеры» запущенными.","Цвет изменён. В настройках можно выбрать один цвет для всех заметок или свою палитру.","Получилось! Переключитесь на «Стикеры» через Alt + Tab, чтобы найти любую заметку в одном окне."};
+  readonly string[] shades={"#FFE38C","#AFE29B","#A8DBFF","#FFB3CE","#FFC397"};
+  readonly string[] names={"Жёлтый","Зелёный","Голубой","Розовый","Оранжевый"};
+  internal int Step,Shade;
+  internal bool Done,HiddenSample;
+  bool menu,list,drag;
+  string time="Завтра в 10:00";
+  Point start;
+  Canvas stage,ghost;
+  Button next;
   internal Guide(){
-   Title="Знакомство со стикерами";ShowInTaskbar=true;
-   var a=SystemParameters.WorkArea;Put(a.Left+(a.Width-410)/2,a.Top+(a.Height-378)/2,410,378);
-   Sheet.MouseLeftButtonDown+=MoveByMouse;
+   Title="Знакомство со стикерами";
+   var r=SystemParameters.WorkArea;Put(r.Left+(r.Width-500)/2,r.Top+(r.Height-508)/2,500,508);
    PreviewKeyDown+=(s,e)=>{
-    if(e.Key==Key.Escape){e.Handled=true;Close();}
-    else if(e.Key==Key.Left&&Step>0){e.Handled=true;Draw(Step-1);}
-    else if(e.Key==Key.Right&&Step<titles.Length-1){e.Handled=true;Draw(Step+1);}
+    if(e.Key==Key.Escape){e.Handled=true;if(drag)Cancel();else if(menu||list){menu=list=false;Draw();}else Close();}
+    if(e.Key==Key.Left&&Step>0){e.Handled=true;Go(Step-1);}
+    if(e.Key==Key.Right&&Done){e.Handled=true;Advance();}
    };
-   Closed+=(s,e)=>{Tour=null;if(!Quitting){Board.TutorialSeen=true;Board.HideTips=true;Changed();Flush();}};
-   Draw(0);
+   Closed+=(s,e)=>{Tour=null;if(!Quitting){Board.PracticeSeen=Board.TutorialSeen=Board.HideTips=true;Changed();Flush();}};
+   Draw();
   }
   static T Add<T>(Canvas c,T item,double x,double y) where T:FrameworkElement {
    Canvas.SetLeft(item,x);Canvas.SetTop(item,y);c.Children.Add(item);return item;
@@ -40,78 +52,135 @@ public static partial class Host {
   static Border Box(Canvas c,double x,double y,double w,double h,string color,int radius=6){
    return Add(c,new Border{Background=B(color),CornerRadius=new CornerRadius(radius),Width=w,Height=h},x,y);
   }
-  static void LabelAt(Canvas c,string value,double x,double y,double size,bool bold=false,string color="#222C39"){
-   var t=Text(value,size,bold);t.Foreground=B(color);Add(c,t,x,y);
+  static TextBlock LabelAt(Canvas c,string value,double x,double y,double size,bool bold=false,string color="#222C39"){
+   var t=Text(value,size,bold);t.Foreground=B(color);return Add(c,t,x,y);
   }
-  static void Glyph(Canvas c,string key,double x,double y,bool focus=false){
-   if(focus)Box(c,x-5,y-5,26,26,"#FFFFFF",13);
-   Add(c,new ContentControl{Content=Icon(key,16),Foreground=B(focus?"#165CAC":"#263241")},x,y);
+  static void ShadeBox(Border b){
+   b.Effect=new DropShadowEffect{BlurRadius=16,ShadowDepth=4,Direction=270,Color=Color.FromRgb(32,46,74),Opacity=.19};
   }
-  Canvas Picture(){
-   var c=new Canvas{Width=362,Height=138,ClipToBounds=true,IsHitTestVisible=false};
-   Box(c,0,0,362,138,"#EEF2F8",12);
-   string[] dots={"#FFE38C","#AFE29B","#A8DBFF","#FFB3CE","#FFC397"};
-   if(Step==0&&IsRail(Board.DockStyle)){
-    for(int i=0;i<5;i++){Box(c,-8,8+25*i,i==0?53:27,21,dots[i]);}
-    for(int i=0;i<5;i++)Box(c,51+7*i,17,3,3,"#8793A3",2);
-    Glyph(c,"Chevron",78,10);
+  void Go(int s){Cancel();Step=s;Done=menu=list=HiddenSample=false;Draw();}
+  void Advance(){if(!Done)return;if(Step==5)Close();else Go(Step+1);}
+  void Success(){Done=true;menu=list=false;Draw();next.Focus();}
+  internal void StartPull(int i,Point p){
+   if(Step!=0||Done)return;
+   Shade=i;start=p;drag=true;
+   ghost=new Canvas{IsHitTestVisible=false};Add(stage,ghost,0,0);
+   ShadeBox(Box(ghost,0,0,170,108,"#FCFDFF",9));
+   Box(ghost,0,0,170,26,shades[i],9).CornerRadius=new CornerRadius(9,9,0,0);
+   LabelAt(ghost,"Поездка к озеру",13,37,16,true);
+   LabelAt(ghost,"Купить билет",13,67,14);
+   MovePull(p);
+  }
+  internal void MovePull(Point p){
+   if(!drag)return;
+   double d=Clamp((p.X-start.X)/126,0,1);
+   ghost.RenderTransform=new RotateTransform(-8+8*d,20,20);
+   ghost.Opacity=.65+d*.35;Canvas.SetLeft(ghost,Clamp(p.X-65,-115,268));Canvas.SetTop(ghost,Clamp(p.Y-18,8,121));
+  }
+  void Cancel(){if(!drag)return;drag=false;stage.Children.Remove(ghost);ghost=null;stage.ReleaseMouseCapture();}
+  internal void FinishPull(Point p){
+   if(!drag)return;
+   bool tap=(p-start).Length<6;
+   Cancel();if(tap||new Rect(68,0,380,244).Contains(p))Success();
+  }
+  void Rail(){
+   for(int i=0;i<5;i++){
+    int k=i;
+    var b=Btn(Icon("GripHorizontal",17),"Оторвать · "+names[i],()=>{Shade=k;Success();},54,36);
+    b.Background=B(shades[i]);b.Foreground=B("#334157");
+    b.RenderTransformOrigin=new Point(.5,.5);b.Cursor=Cursors.Hand;
+    b.PreviewMouseLeftButtonDown+=(s,e)=>{
+     e.Handled=true;var p=e.GetPosition(stage);
+     if(stage.CaptureMouse())StartPull(k,p);
+    };
+    b.MouseEnter+=(s,e)=>{if(!drag)b.RenderTransform=new TranslateTransform(7,0);};
+    b.MouseLeave+=(s,e)=>b.RenderTransform=Transform.Identity;
+    Add(stage,b,-8,18+43*i);
    }
-   if(Step==3||Step==4){
-    Box(c,70,17,222,109,"#13203652",12);
-    Box(c,70,13,222,109,"#FCFDFF",12);
-    if(Step==3){
-     Glyph(c,"Search",84,28);LabelAt(c,"Все заметки",109,24,16,true);
-     for(int i=0;i<2;i++){
-      if(i==0)Box(c,78,52,206,30,"#E6F0FF");
-      Box(c,89,62+31*i,10,10,dots[i],5);
-      LabelAt(c,i==0?"Планы на выходные":"Список покупок",111,56+31*i,14);
-     }
-    }else{
-     LabelAt(c,"Цвет стикеров",89,23,16,true);
-     for(int i=0;i<5;i++)Box(c,89+39*i,54,27,27,dots[i],14);
-     LabelAt(c,"24 палитры",89,89,13,true,"#185D9D");LabelAt(c,"Один цвет",202,89,13);
-    }
-    return c;
-   }
-   double x=Step==0?101:75;
-   Box(c,x,17,212,111,"#18203652",11);
-   Box(c,x,13,212,111,"#FCFDFF",11);
-   Box(c,x,13,212,32,dots[Step],11).CornerRadius=new CornerRadius(11,11,0,0);
-   Glyph(c,"Plus",x+10,21,Step==0);Glyph(c,"GripHorizontal",x+98,21);
-   Glyph(c,"Pin",x+141,21,Step==1);Glyph(c,"Ellipsis",x+165,21);Glyph(c,"X",x+188,21);
+   stage.MouseMove+=(s,e)=>MovePull(e.GetPosition(stage));
+   stage.MouseLeftButtonUp+=(s,e)=>{if(drag){e.Handled=true;FinishPull(e.GetPosition(stage));}};
+   stage.LostMouseCapture+=(s,e)=>Cancel();
+   var target=new Rectangle{Width=268,Height=171,RadiusX=12,RadiusY=12,Stroke=B("#8198B2"),StrokeDashArray=new DoubleCollection{4,4},StrokeThickness=1.5};
+   Add(stage,target,112,36);
+   var arrow=Icon("Back",25);arrow.RenderTransformOrigin=new Point(.5,.5);arrow.RenderTransform=new RotateTransform(180);
+   Add(stage,new ContentControl{Content=arrow,Foreground=B("#185D9D")},63,109);
+   LabelAt(stage,"Отпустите здесь",182,108,16,true,"#606D80");
+  }
+  Button Glyph(string icon,string title,double x,double y,bool active,Action action,bool fill=false){
+   var b=Btn(Icon(icon,18,fill),title,action,30,30);b.Foreground=B(active?"#155699":"#283744");
+   if(active){b.Background=B("#FFFFFF");b.Effect=new DropShadowEffect{BlurRadius=6,ShadowDepth=0,Color=Color.FromRgb(20,106,210),Opacity=.75};}
+   b.IsEnabled=active;b.Focusable=active;
+   if(!active)b.ToolTip=null;
+   return Add(stage,b,x,y);
+  }
+  void Sample(){
+   bool pinned=Step>1||Step==1&&Done,marked=Step>2||Step==2&&Done;
+   ShadeBox(Box(stage,76,23,296,198,"#FCFDFF",12));
+   Box(stage,76,23,296,36,shades[Shade],12).CornerRadius=new CornerRadius(12,12,0,0);
+   Glyph("Plus","Создать",82,26,false,null);
+   Glyph("GripHorizontal","Переместить",207,26,false,null);
+   Glyph("Pin",pinned?"Открепить":"Закрепить",274,26,Step==1,()=>{if(Done)Go(1);else Success();},pinned);
+   Glyph("Ellipsis","Другие действия",304,26,Step==4&&!Done,()=>{menu=!menu;Draw();});
+   Glyph("X","Скрыть стикер",334,26,Step==5&&!Done,()=>{HiddenSample=true;Draw();});
+   LabelAt(stage,"Поездка к озеру",93,71,19,true);
+   var box=Box(stage,95,109,17,17,marked?"#397C45":"#FCFDFF",4);
+   box.BorderThickness=new Thickness(1.5);box.BorderBrush=B(Step==2&&!Done?"#1968AC":"#77868A");
+   if(marked)box.Child=new ContentControl{Content=Icon("Check",14),Foreground=Brushes.White};
+   var task=LabelAt(stage,"Купить билет",121,106,15,false,marked?"#69766B":"#222C39");
+   if(marked)task.TextDecorations=TextDecorations.Strikethrough;
    if(Step==2){
-    for(int i=0;i<2;i++){
-     var check=Box(c,x+15,55+i*23,14,14,i==0?"#32805E":"#FCFDFF",4);
-     check.BorderBrush=B("#628673");check.BorderThickness=new Thickness(1);
-     if(i==0)check.Child=new ContentControl{Foreground=Brushes.White,Content=Icon("Check",11)};
-     LabelAt(c,i==0?"Купить билеты":"Собрать рюкзак",x+37,52+i*23,14);
-    }
-    Glyph(c,"Bell",x+183,98,true);LabelAt(c,"Завтра в 10:00",x+15,98,13,true,"#185D9D");
-   }else{
-    LabelAt(c,"Планы на выходные",x+15,54,16,true);
-    LabelAt(c,Step==0?"Съездить к озеру":"Съездить к озеру в субботу",x+15,79,14);
-    if(Step==0)Box(c,x+134,80,1,18,"#185D9D",0);
+    var hit=Btn(null,"Отметить дело",()=>{if(Done)Go(2);else Success();},166,29);
+    hit.Background=B("#01111111");Add(stage,hit,89,103);
    }
-   return c;
+   LabelAt(stage,"Взять плед и термос",94,135,15);
+   if(Step>3||Step==3&&Done)LabelAt(stage,time,94,181,14,true,"#185D9D");
+   Glyph("Bell","Напоминание",327,175,Step==3&&!Done,()=>{menu=!menu;Draw();});
+   if(!menu)return;
+   if(Step==3){
+    ShadeBox(Box(stage,155,83,199,88,"#FCFDFF",10));
+    for(int j=0;j<2;j++){
+     string choice=j==0?"Через 10 минут":"Завтра в 10:00";
+     var b=Btn(Text(choice,14,true),choice,()=>{time=choice;Success();},183,34);
+     b.Background=B("#E6F0FF");b.Foreground=B("#185D9D");Add(stage,b,163,91+38*j);
+    }
+   }else{
+    ShadeBox(Box(stage,146,63,212,51,"#FCFDFF",10));
+    for(int j=0;j<5;j++){
+     int i=j;var dot=new Border{Background=B(shades[i]),CornerRadius=new CornerRadius(14),Width=28,Height=28};
+     if(i==Shade)dot.Child=new ContentControl{Content=Icon("Check",16),Foreground=B("#243440")};
+     var b=Btn(dot,names[i],()=>{Shade=i;Success();},38,36);b.IsEnabled=i!=Shade;
+     Add(stage,b,157+j*39,70);
+    }
+   }
   }
-  void Draw(int next){
-   Step=next;Root.Children.Clear();
-   var c=new Canvas{Width=362,Height=338};
-   var fit=new Viewbox{Margin=new Thickness(14),StretchDirection=StretchDirection.DownOnly,Child=c};
-   Root.Children.Add(fit);
-   LabelAt(c,"СТИКЕРЫ",0,3,12,true,"#606D80");
-   LabelAt(c,(Step+1)+" из "+titles.Length,316,2,13,false,"#606D80");
-   Add(c,Picture(),0,32);LabelAt(c,titles[Step],0,184,22,true);
-   var p=Text(hints[Step],15);p.TextWrapping=TextWrapping.Wrap;p.Width=360;p.LineHeight=21;Add(c,p,0,221);
-   var skip=Btn(Text("Пропустить обучение",14),"Пропустить обучение",Close,155,36);
-   skip.Foreground=B("#606D80");Add(c,skip,-7,301);
-   if(Step>0)Add(c,Btn(Icon("Back",18),"Назад",()=>Draw(Step-1),38,36),206,301);
-   bool end=Step==titles.Length-1;
-   string caption=end?"Готово":"Далее";
-   var go=Btn(Text(caption,15,true),caption,()=>{if(end)Close();else Draw(Step+1);},108,36);
-   go.Foreground=Brushes.White;go.Background=B("#1968AC");go.IsDefault=true;
-   go.MouseEnter+=(s,e)=>go.Background=B("#11528E");go.MouseLeave+=(s,e)=>go.Background=B("#1968AC");
-   Add(c,go,254,301);
+  void RestoreSample(){
+   var b=Btn(Text(list?"Поездка к озеру":"Все заметки",16,true),list?"Поездка к озеру":"Все заметки",()=>{
+    if(list){HiddenSample=false;Success();}else{list=true;Draw();}
+   },241,51);
+   b.Background=B("#FCFDFF");Add(stage,b,103,97);
+   if(list)Box(stage,112,107,6,31,shades[Shade],3);
+   else Add(stage,new ContentControl{Content=Icon("PanelsTopLeft",18),Foreground=B("#185D9D")},135,114);
+  }
+  void Draw(){
+   Topmost=Step==1&&Done;Root.Children.Clear();var c=new Canvas{Width=448,Height=462};
+   Root.Children.Add(new Viewbox{Margin=new Thickness(12),StretchDirection=StretchDirection.DownOnly,Child=c});
+   var header=Box(c,0,0,448,33,"#00000000");header.MouseLeftButtonDown+=MoveByMouse;
+   LabelAt(c,"ПРАКТИКА",0,1,12,true,"#606D80").IsHitTestVisible=false;
+   for(int i=0;i<6;i++)Box(c,260+25*i,9,20,4,i<Step||i==Step&&Done?"#318068":i==Step?"#2574B9":"#E1E7EF",2);
+   LabelAt(c,(Step+1)+"/6",420,-2,14,true,"#606D80");
+   LabelAt(c,titles[Step],0,32,24,true);
+   string tip=Done?success[Step]:HiddenSample?(list?"Нажмите на название «Поездка к озеру», чтобы вернуть листок.":"Откройте «Все заметки». На рабочем столе список доступен через Alt + Tab и значок у часов."):hints[Step];
+   var body=LabelAt(c,tip,0,73,15,false,Done?"#185D9D":"#222C39");body.Width=446;body.TextWrapping=TextWrapping.Wrap;body.LineHeight=20;
+   AutomationProperties.SetLiveSetting(body,AutomationLiveSetting.Polite);
+   stage=new Canvas{Width=448,Height=244,Background=B("#EEF2F8"),Clip=new RectangleGeometry(new Rect(0,0,448,244),13,13)};
+   Add(c,stage,0,143);
+   if(Step==0&&!Done)Rail();else if(HiddenSample)RestoreSample();else Sample();
+   var skip=Btn(Text("Пропустить обучение",14),"Пропустить обучение",Close,158,36);skip.Foreground=B("#606D80");Add(c,skip,-9,410);
+   if(Step>0)Add(c,Btn(Icon("Back",18),"Назад",()=>Go(Step-1),40,36),277,410);
+   var caption=Step==5?"Готово":"Далее";
+   next=Btn(Text(caption,15,true),caption,Advance,120,36);next.IsEnabled=Done;next.IsDefault=Done;
+   next.Foreground=Done?Brushes.White:B("#606D80");next.Background=B(Done?"#1968AC":"#EEF2F8");
+   next.ToolTip=Done?null:"Сначала попробуйте действие на листке";Add(c,next,328,410);
   }
  }
 }

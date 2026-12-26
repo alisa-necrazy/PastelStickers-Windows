@@ -30,7 +30,7 @@ public class Card {
  }
 }
 public class Board {
- public bool TutorialSeen, UpdatesOff;
+ public bool PracticeSeen, TutorialSeen, UpdatesOff;
  public int Version=1, Selected;
  public ColorChoice Palette=new ColorChoice();
  public int DockStyle, Typeface, TextSize=16;
