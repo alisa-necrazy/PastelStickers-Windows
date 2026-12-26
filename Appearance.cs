@@ -58,6 +58,7 @@ public static partial class Host {
   DrawDock();RememberDock();Changed();Flush();
  }
  public static void DrawDock(){
+  Dock.Opacity=1;
   int mode=PanelMode;
   Dock.Root.Children.Clear();
   if(IsRail(mode)){DrawRail();return;}

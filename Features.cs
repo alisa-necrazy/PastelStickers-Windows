@@ -14,10 +14,10 @@ namespace Stickers {
 public static partial class Host {
  public static bool Dark=>Board?.Dark==true;
  public static bool Motion=>Board?.ReduceMotion!=true&&SystemParameters.ClientAreaAnimation;
- internal static bool Empty(Card n)=>string.IsNullOrWhiteSpace(n.Title)&&n.Due==0&&
+ internal static bool Empty(Card n)=>string.IsNullOrEmpty(n.Image)&&string.IsNullOrWhiteSpace(n.Title)&&n.Due==0&&
   string.IsNullOrWhiteSpace(n.Category)&&!n.Pinned&&n.Lines.All(l=>l.All(p=>p.Marker==null&&string.IsNullOrWhiteSpace(p.Text)));
  internal static void RemoveWindow(NoteWindow n){
-  Cards.Remove(n);Board.Notes.Remove(n.Model);
+  OnLeaving(n);Cards.Remove(n);Board.Notes.Remove(n.Model);
   if(reminders.TryGetValue(n.Model.Id,out var win))win.Close();
   n.AllowClose=true;n.Hide();n.Close();Changed();Flush();
  }

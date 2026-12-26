@@ -13,7 +13,17 @@ public class Piece {
  public Piece(){}
  public Piece(string text,int style=0){Text=text;Style=style;}
 }
+public class Revision {
+ public long Time;
+ public string Title;
+ public List<List<Piece>> Lines;
+ public string Image;
+}
 public class Card {
+ public List<Revision> History=new List<Revision>();
+ public bool Locked,NoTitle,ManualHeight;
+ public long Created,Modified;
+ public string Image;
  public string Id=Guid.NewGuid().ToString("N"), Title="";
  public int Color;
  public double X,Y,W=300,H=192;
@@ -30,6 +40,9 @@ public class Card {
  }
 }
 public class Board {
+ public bool LightPracticeSeen,FollowSystem,AutoHide,DisableSnap,DisableGrow;
+ public int Sort;
+ public double LibraryWidth=402,LibraryHeight=520;
  public bool DesktopPracticeSeen, PracticeSeen, TutorialSeen, UpdatesOff;
  public int Version=1, Selected;
  public ColorChoice Palette=new ColorChoice();
@@ -48,15 +61,21 @@ public class Store {
  public string Backup=>FileName+".bak";
  static JavaScriptSerializer Json()=>new JavaScriptSerializer{MaxJsonLength=int.MaxValue,RecursionLimit=100};
  public Store(string dir){Directory.CreateDirectory(dir);FileName=Path.Combine(dir,"notes.json");}
- static Board Read(string file){
+ internal static Board Read(string file){
   var b=Json().Deserialize<Board>(File.ReadAllText(file,Encoding.UTF8));
   if(b==null || b.Version!=1 || b.Notes==null || b.Selected<0 || b.Selected>=5 || b.Trash==null || b.Notes.Concat(b.Trash).Any(n=>n==null || n.Title==null || n.Color<0 || n.Color>4 || n.Lines==null || n.Lines.Any(l=>l==null || l.Any(p=>p==null || p.Text==null)) || n.Due<0 || n.Due>DateTime.MaxValue.Ticks || !(n.W>=200&&n.W<50000&&n.H>=100&&n.H<50000)))throw new InvalidDataException("Неверный формат заметок.");
   foreach(var n in b.Notes.Concat(b.Trash)){
    n.Category=n.Category??"";
+   if(n.Id==null||!Guid.TryParse(n.Id,out _))n.Id=Guid.NewGuid().ToString("N");
+   if(n.History==null)n.History=new List<Revision>();
+   n.History=n.History.Where(r=>r!=null&&r.Time>0&&r.Time<DateTime.MaxValue.Ticks&&r.Title!=null&&r.Lines!=null&&r.Lines.All(l=>l!=null&&l.All(p=>p!=null&&p.Text!=null))).Take(12).ToList();
+   if(n.Created<=0)n.Created=n.LastUsed;
+   if(n.Modified<=0)n.Modified=n.LastUsed;
    if(n.Repeat<0||n.Repeat>3)n.Repeat=0;
    if(n.RepeatAnchor<0||n.RepeatAnchor>DateTime.MaxValue.Ticks)n.RepeatAnchor=0;
    if(n.Transparency<0||n.Transparency>40)n.Transparency=0;
   }
+  if(b.Sort<0||b.Sort>3)b.Sort=0;
   b.Palette=ColorChoice.Normalize(b.Palette);
   if(b.Typeface<0||b.Typeface>=Host.Families.Length)b.Typeface=0;
   if(b.TextSize<13||b.TextSize>18)b.TextSize=15;

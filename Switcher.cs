@@ -65,7 +65,7 @@ public static partial class Host {
     if(CurrentMenu!=this)CurrentMenu?.Dismiss();
     CurrentMenu=this;area=SystemParameters.WorkArea;
     Foreground=Ink;Resources["Ink"]=Ink;Sheet.Background=B("#FCFDFF");Sheet.BorderBrush=B("#68FFFFFF");
-    query="";category=null;filter=0;color=-1;
+    if(Tour!=null&&Tour.WaitingForReturn){query="";category=null;filter=0;color=-1;}
     Library();
     Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>{
      if(!Quitting&&WindowState==WindowState.Normal&&page==1&&CurrentMenu==this)FocusSearch();

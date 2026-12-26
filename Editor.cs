@@ -28,6 +28,7 @@ public class Editor:RichTextBox {
   Scroll.Template=Slim;
  }
  static readonly TextDecorationCollection TaskLine=TextDecorations.Strikethrough.Clone();
+ static readonly TextDecorationCollection UnderDone=Decor(12);
  static readonly Style TaskText=new Style(typeof(Run)){Setters={new Setter(Inline.TextDecorationsProperty,TaskLine)}};
  public Action Changed=()=>{};
  public Editor(Card card){
@@ -62,6 +63,7 @@ public class Editor:RichTextBox {
   });
   TextChanged+=(s,e)=>Changed();
   PreviewKeyDown+=(s,e)=>{
+   if(IsReadOnly)return;
    var p=CaretPosition.Paragraph;
    if(p==null)return;
    var k=Kind(p.Inlines.FirstInline);
@@ -89,6 +91,11 @@ public class Editor:RichTextBox {
  static void DoneStyle(Paragraph p){
   if(p==null)return;
   bool done=p.Inlines.Any(i=>Kind(i)=="checked");
+  // Keep the manual underline when the task state changes.
+  foreach(var r in p.Inlines.OfType<Run>()){
+   if(r.TextDecorations==UnderDone){if(!done)r.TextDecorations=Decor(4);}
+   else if(done&&r.TextDecorations!=null&&r.TextDecorations.Count==1&&r.TextDecorations[0].Location==TextDecorationLocation.Underline)r.TextDecorations=UnderDone;
+  }
   if(done){
    p.Resources[typeof(Run)]=TaskText;
    p.Foreground=B("#69766B");
@@ -113,7 +120,8 @@ public class Editor:RichTextBox {
   redraw();
   wrap.Focusable=true;
   Action flip=()=>{
-   wrap.Tag=(string)wrap.Tag=="checked"?"box":"checked";redraw();DoneStyle(m.Parent as Paragraph);Changed();
+   if(IsReadOnly)return;
+    wrap.Tag=(string)wrap.Tag=="checked"?"box":"checked";redraw();DoneStyle(m.Parent as Paragraph);Changed();
   };
   wrap.PreviewMouseLeftButtonDown+=(s,e)=>{e.Handled=true;flip();};
   wrap.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Space){e.Handled=true;flip();}};
@@ -154,9 +162,10 @@ public class Editor:RichTextBox {
   if(f==2)EditingCommands.ToggleItalic.Execute(null,this);
   if(f==4||f==8){
    var old=sel.GetPropertyValue(Inline.TextDecorationsProperty) as TextDecorationCollection;
-   int style=0;if(old!=null)foreach(var d in old){if(d.Location==TextDecorationLocation.Underline)style|=4;if(d.Location==TextDecorationLocation.Strikethrough)style|=8;}
+   int style=0;if(old==UnderDone)style=4;else if(old!=null&&old!=TaskLine)foreach(var d in old){if(d.Location==TextDecorationLocation.Underline)style|=4;if(d.Location==TextDecorationLocation.Strikethrough)style|=8;}
    sel.ApplyPropertyValue(Inline.TextDecorationsProperty,Decor(style^f));
   }
+  if(f==4||f==8)foreach(var p in Document.Blocks.OfType<Paragraph>())DoneStyle(p);
   if(f==16)sel.ApplyPropertyValue(TextElement.BackgroundProperty,(sel.GetPropertyValue(TextElement.BackgroundProperty) as SolidColorBrush)?.Color==PaletteBook.Marker.Color?Brushes.Transparent:PaletteBook.Marker);
   Changed();
  }
@@ -169,7 +178,7 @@ public class Editor:RichTextBox {
    int f=0;
    if(r.FontWeight.ToOpenTypeWeight()>=700)f|=1;
    if(r.FontStyle==FontStyles.Italic)f|=2;
-   if(r.TextDecorations!=null&&r.TextDecorations!=TaskLine)foreach(var d in r.TextDecorations){if(d.Location==TextDecorationLocation.Underline)f|=4;if(d.Location==TextDecorationLocation.Strikethrough)f|=8;}
+   if(r.TextDecorations==UnderDone)f|=4;else if(r.TextDecorations!=null&&r.TextDecorations!=TaskLine)foreach(var d in r.TextDecorations){if(d.Location==TextDecorationLocation.Underline)f|=4;if(d.Location==TextDecorationLocation.Strikethrough)f|=8;}
    if(r.Background is SolidColorBrush b&&b.Color.A>0)f|=16;
    line.Add(new Piece(r.Text,f));
   }

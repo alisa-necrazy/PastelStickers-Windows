@@ -18,7 +18,7 @@ public static partial class Tests {
    var version=Updates.Verify(text,out var hash);
    Assert(version==Updates.Running&&hash.Length==64,"signed manifest matches current build");
    Assert(Updates.Allowed(new Uri(Updates.Releases))&&!Updates.Allowed(new Uri("http://github.com"))&&!Updates.Allowed(new Uri("https://github.com.example.com"))&&!Updates.Allowed(new Uri("https://x@github.com")),"restrict redirect destinations and protocol");
-   foreach(string fake in new[]{text.Replace("1.11.0","9.9.0"),text.Replace(hash,new string('0',64)),text+"x","",text.Replace("Windows","Mac")}){
+   foreach(string fake in new[]{text.Replace(Updates.Running.ToString(3),"9.9.0"),text.Replace(hash,new string('0',64)),text+"x","",text.Replace("Windows","Mac")}){
     bool rejected=false;try{Updates.Verify(fake,out _);}catch{rejected=true;}
     Assert(rejected,"reject invalid manifest");
    }
@@ -51,19 +51,20 @@ public static partial class Tests {
    Assert(Tour.Step==1&&n.Training&&n.Model.Color==3&&n.IsVisible&&!Host.Dock.Topmost,"drop produces native note");
    Assert((Switcher.Style(n)&0x40080)==0x80&&!Cards.Contains(n)&&Host.Board.Selected==choice,"sample isolated, no switcher item");
    Assert(Math.Abs(n.Left+23-(b.X-150))<2&&Math.Abs(n.Top+23-(b.Y-21))<2,"desktop landing");
-   Snap(n,"landed");Click(n.Pin);Assert(n.Topmost&&Tour.Step==2,"pin true topmost");Snap(n,"pin");
+   Snap(n,"landed");n.Body.AppendText("Купить билет");Assert(Tour.Step==2,"real input");Click(n.Pin);Assert(n.Topmost&&Tour.Step==3,"pin true topmost");Snap(n,"pin");
+   Pick(n,"Список задач");n.UpdateLayout();
    var t=(Border)((System.Windows.Documents.InlineUIContainer)((System.Windows.Documents.Paragraph)n.Body.Document.Blocks.FirstBlock).Inlines.FirstInline).Child;
-   Assert(t.IsEnabled&&t.Focusable,"checkbox usable");KeyPress(t,Key.Space);Assert(Tour.Step==3&&(string)t.Tag=="checked","real checklist");Snap(n,"checked");
+   Assert(t.IsEnabled&&t.Focusable,"checkbox usable");KeyPress(t,Key.Space);Assert(Tour.Step==4&&(string)t.Tag=="checked","real checklist");Snap(n,"checked");
    Click(n.Bell);Assert(n.TrainingAlarm!=null&&n.TrainingAlarm.IsVisible,"normal alarm dialog");Pick(n.TrainingAlarm,"Отмена");
-   Assert(n.TrainingAlarm==null&&Tour.Step==3,"cancel alarm stays on step");
-   Click(n.Bell);Pick(n.TrainingAlarm,"Установить");Assert(Tour.Step==4&&n.Model.Due>0,"alarm changed just the sample");
+   Assert(n.TrainingAlarm==null&&Tour.Step==4,"cancel alarm stays on step");
+   Click(n.Bell);Pick(n.TrainingAlarm,"Установить");Assert(Tour.Step==8&&n.Model.Due>0,"alarm changed just the sample");
    Snap(n,"time");Click(n.More);Snap(CurrentMenu,"colors");Pick(CurrentMenu,Ui.Names[0]);
    Assert(Tour.Step==5&&n.Model.Color==0,"real color menu");
    Click(n.CloseBtn);Assert(Tour.WaitingForReturn&&n.Model.Hidden&&!n.IsVisible&&Tour.Hint.IsOpen,"real hide");
    RestoreHub();WaitForSlide();Assert(Host.Hub.Results.Children.Count==Cards.Count+1,"sample in real collection");
    Snap(Host.Hub,"return");Pick(Host.Hub,"Пробный стикер");
    Assert(Tour.Step==7&&n.IsVisible&&!n.Model.Hidden,"real restore");Snap(n,"end");
-   Pick(n,"Готово");Assert(Tour==null&&!n.IsVisible,"finish and remove");Flush();
+   Click(Buttons(Tour.Tip).First(v=>System.Windows.Automation.AutomationProperties.GetName(v)=="Убрать"));Assert(Tour==null&&!n.IsVisible,"finish and remove");Flush();
    Assert(beforeNotes==new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(Host.Board.Notes),"no changes to notes");
    Assert(!File.ReadAllText(Data.FileName).Contains(n.Model.Id)&&!Host.Board.Trash.Any(q=>q.Id==n.Model.Id),"no residue in store or trash");
    Host.Board.Dark=true;OpenGuide();KeyPress(Host.Dock,Key.Escape);Assert(Tour==null,"escape before tear");
@@ -72,7 +73,7 @@ public static partial class Tests {
     Host.Board.DockStyle=style;DrawDock();var orig=Host.Board.DockX;
     OpenGuide();Assert(TeachingRail&&Host.Dock.IsVisible&&Tabs[0]!=null,"force rail "+style);
     Tour.KeyboardAction();Assert(!Host.Dock.IsVisible&&Host.Board.DockStyle==style&&Host.Board.DockX==orig,"restore user panel "+style);
-    var sample=Tour.Sample;Click(sample.Pin);Pick(sample,"Пропустить обучение");
+    var sample=Tour.Sample;Click(sample.Pin);Click(Buttons(Tour.Tip).First(v=>System.Windows.Automation.AutomationProperties.GetName(v)=="Пропустить обучение"));
     Assert(Tour==null&&!sample.IsVisible&&!Host.Board.Trash.Any(q=>q.Id==sample.Model.Id),"skip pinned temporary sample "+style);
    }
    Host.Board.DockHidden=false;Host.Board.DockStyle=Rail;Host.Dock.Show();
@@ -83,7 +84,7 @@ public static partial class Tests {
     BeginPull(start,0);Track(b);FinishPull(b);
     var page=Tour.Sample;
     Assert(page!=null&&page.IsVisible&&!page.More.IsEnabled,"single color drop from edge "+edge);
-    Click(page.Pin);
+    page.Body.AppendText("Прогулка");Click(page.Pin);Pick(page,"Список задач");page.UpdateLayout();
     var check=(Border)((System.Windows.Documents.InlineUIContainer)((System.Windows.Documents.Paragraph)page.Body.Document.Blocks.FirstBlock).Inlines.FirstInline).Child;
     KeyPress(check,Key.Space);Click(page.Bell);Pick(page.TrainingAlarm,"Установить");
     Assert(Tour.Step==5,"single color skips recoloring "+edge);
@@ -102,7 +103,7 @@ public static partial class Tests {
   Assert(Host.CurrentMenu==Host.Hub&&Host.Hub.Results.Children.Count==Cards.Count,"restore via task switcher");
   Snap(Host.Hub,"hub");Host.Hub.Search.Text="лепки";Assert(Host.Hub.Results.Children.Count==1,"hub search");
   Pick(Host.Hub,"Идеи для сайта");Assert(Host.Hub.WindowState==WindowState.Minimized&&Cards.Last().IsVisible,"select note and minimize collection");
-  Host.Dock.Hide();RestoreHub();WaitForSlide();Assert(Host.Hub.Search.Text==""&&Host.Hub.Results.Children.Count==Cards.Count,"hidden rail and fresh search");
+  Host.Dock.Hide();RestoreHub();WaitForSlide();Assert(Host.Hub.Search.Text=="лепки"&&Host.Hub.Results.Children.Count==1,"preserve search");Host.Hub.Search.Clear();
   Pick(Host.Hub,"Миниатюры");Snap(Host.Hub,"hub-grid");Pick(Host.Hub,"Список");
   Host.Hub.Close();Assert(Host.Hub.IsVisible&&Host.Hub.WindowState==WindowState.Minimized,"close minimizes without losing task switcher");
   Assert(states.SequenceEqual(Cards.Select(n=>n.Model.Pinned)),"pins unaffected");Host.Dock.Show();
@@ -119,7 +120,7 @@ public static partial class Tests {
   Click(Buttons(tip).First(v=>System.Windows.Automation.AutomationProperties.GetName(v)=="Пропустить обучение"));
   Assert(Tour==null&&Host.Board.DesktopPracticeSeen,"skip");
   Assert(ids.SequenceEqual(Cards.Select(n=>n.Model.Id)),"no sample notes added");
-  OpenPanel(true);var menu=CurrentMenu;Pick(menu,"Настройки");Snap(menu,"menu19");Pick(menu,"Обновления");Snap(menu,"updates");
+  OpenPanel(true);var menu=CurrentMenu;Pick(menu,"Настройки");Snap(menu,"menu19");Pick(menu,"Данные и приложение");Pick(menu,"Обновления");Snap(menu,"updates");
   Pick(menu,"Обновлять автоматически");Assert(Host.Board.UpdatesOff,"auto toggle");
   Pick(menu,"Назад");Pick(menu,"Как пользоваться");Assert(Tour!=null,"replay after skip");Tour.End();
  }

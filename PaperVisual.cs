@@ -26,8 +26,13 @@ internal sealed class PaperVisual:Window {
   timer=new DispatcherTimer(DispatcherPriority.Render){Interval=TimeSpan.FromMilliseconds(15)};
   timer.Tick+=(s,e)=>Frame();Closed+=(s,e)=>timer.Stop();
  }
+ readonly System.Diagnostics.Stopwatch samples=System.Diagnostics.Stopwatch.StartNew();
+ double velocity;
  internal void SetPosition(Point anchor,Point point,int edge,double amount,bool detached){
-  cursor=point;start=anchor;side=edge;distance=Math.Max(0,amount);
+  if(samples.ElapsedMilliseconds>0&&cursor!=default(Point)){
+   velocity=.55*velocity+.45*Clamp((point-cursor).Length/Math.Max(5,samples.Elapsed.TotalMilliseconds),0,2.2);
+  }
+  samples.Restart();cursor=point;start=anchor;side=edge;distance=Math.Max(0,amount);
   if(!flying&&detached){flying=true;time.Start();timer.Start();}
   Frame();
  }
@@ -48,9 +53,10 @@ internal sealed class PaperVisual:Window {
   Left=Math.Round(x0+(left-x0)*progress+w/2-205);
   Top=Math.Round(y0+(top-y0)*progress+h/2-154);
   surface.Width=w;surface.Height=h;
-  surface.bend=(.2+.8*bend)*(1-.77*progress);
+  double speed=velocity*Math.Exp(-samples.Elapsed.TotalMilliseconds/95.0);
+  surface.bend=Clamp((.2+.70*bend+.18*speed)*(1-.77*progress),.1,1.15);
   double delta=side%2==0?cursor.Y-start.Y:cursor.X-start.X;
-  surface.RenderTransform=new RotateTransform((side==2||side==3?-1:1)*(Clamp(delta*.06,-3,3)+Math.Sin(t*Math.PI)*4));
+  surface.RenderTransform=new RotateTransform((side==2||side==3?-1:1)*(Clamp(delta*(.06+.018*speed),-5,5)+Math.Sin(t*Math.PI)*(3+speed)));
   surface.InvalidateVisual();
  }
  internal static void Stick(NoteWindow n){

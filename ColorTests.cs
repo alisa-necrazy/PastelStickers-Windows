@@ -10,11 +10,11 @@ using static Stickers.Host;
 namespace Stickers {
 public static partial class Tests {
  static string RGB(Brush b)=>"#"+((SolidColorBrush)b).Color.ToString().Substring(3);
- static bool Painted()=>Cards.All(w=>RGB(w.Band.Background)==Ui.Colors[w.Model.Color]&&RGB(w.CloseBtn.Foreground)==Ui.Inks[w.Model.Color]);
+ static bool Painted()=>Cards.Where(w=>w.Body!=null).All(w=>RGB(w.Band.Background)==Ui.Colors[w.Model.Color]&&RGB(w.CloseBtn.Foreground)==Ui.Inks[w.Model.Color]);
  static void ColorTests(string stage){
   var b=Host.Board;
   if(stage=="v17"){
-   Assert(File.Exists(Data.FileName+".before-1.11"),"snapshot before 1.9");
+   Assert(File.Exists(Data.FileName+".before-1.12"),"snapshot before 1.9");
    Assert(b.Palette.Mode==0&&b.Palette.Set==0&&Painted()&&PaletteBook.Count==5,"old file defaults to classic");
    Assert(Cards.Count==8&&b.Dark&&Cards.Any(w=>w.Model.Category=="Работа")&&Cards.Any(w=>w.Model.Pinned),"1.7 categories, theme and pins");
    return;
@@ -23,7 +23,7 @@ public static partial class Tests {
    Assert(PaletteBook.All.Length==24&&PaletteBook.Groups.SelectMany(a=>a).Distinct().Count()==24,"24 sets in four sections");
    var recent=Cards.Select(n=>n.Model.LastUsed).ToArray();
    var original=Cards.Select(w=>w.Model.Color).ToArray();
-   Host.OpenPanel(true);var m=CurrentMenu;Pick(m,"Настройки");Snap(m,"settings18");Pick(m,"Цвет стикеров");Snap(m,"sets");
+   Host.OpenPanel(true);var m=CurrentMenu;Pick(m,"Настройки");Snap(m,"settings18");Pick(m,"Оформление");Pick(m,"Цвет стикеров");Snap(m,"sets");
    foreach(int g in Enumerable.Range(0,4)){
     Pick(m,PaletteBook.Sections[g]);
     foreach(var k in PaletteBook.Groups[g]){
@@ -57,7 +57,7 @@ public static partial class Tests {
    Host.List();Snap(CurrentMenu,"single-library");CurrentMenu.Dismiss();
   }else if(stage=="single"){
    Assert(b.Palette.Mode==1&&b.Palette.Set==16&&Ui.Colors.All(x=>x=="#252A32")&&Painted(),"single persists after restart");
-   Host.List();var m=CurrentMenu;Pick(m,"Один цвет");Pick(m,"Отмена");Pick(m,"Настройки");Pick(m,"Тёмная тема");
+   Host.List();var m=CurrentMenu;Pick(m,"Фильтры");Pick(m,"Один цвет");Pick(m,"Отмена");Pick(m,"Настройки");Pick(m,"Оформление");Pick(m,"Тёмная тема");
    Assert(Dark&&Painted()&&Ui.Colors[0]=="#252A32","theme does not override user hex");
    Pick(m,"Цвет стикеров");Snap(m,"night-one");m.Dismiss();
    for(int style=0;style<5;style++){
@@ -79,7 +79,7 @@ public static partial class Tests {
   }else if(stage=="saved"){
    Assert(b.Palette.Set==10&&Dark&&Painted()&&Ui.Colors.SequenceEqual(PaletteBook.All[10].Values),"preset persists after restart");
    Assert(Cards.Select(n=>n.Model.Color).SequenceEqual(new[]{1,4,2,3,0}),"original five indexes intact");
-   Host.List();var m=CurrentMenu;Pick(m,"Настройки");Pick(m,"Цвет стикеров");Pick(m,"Свои пять");Pick(m,"Взять цвета палитры");Snap(m,"custom");Pick(m,"Применить");m.Dismiss();
+   Host.List();var m=CurrentMenu;Pick(m,"Настройки");Pick(m,"Оформление");Pick(m,"Цвет стикеров");Pick(m,"Свои пять");Pick(m,"Взять цвета палитры");Snap(m,"custom");Pick(m,"Применить");m.Dismiss();
    Assert(b.Palette.Mode==2&&b.Palette.Custom.SequenceEqual(PaletteBook.All[10].Values),"custom copy");
   }else{
    Assert(b.Palette.Mode==2&&Painted()&&Ui.Colors.SequenceEqual(PaletteBook.All[10].Values),"custom persists");

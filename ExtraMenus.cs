@@ -9,16 +9,11 @@ using static Stickers.Ui;
 namespace Stickers {
 public static partial class Host {
  internal sealed partial class NoteMenu {
-  void ToggleTheme(){
-   Board.Dark=!Board.Dark;PaletteBook.RefreshAccents();Changed();Flush();
+  internal void ThemeChanged(){
    Foreground=Ink;Resources["Ink"]=Ink;Sheet.Background=B("#FCFDFF");Sheet.BorderBrush=B("#68FFFFFF");
-   Dock.Resources["Ink"]=Ink;Dock.Foreground=Ink;DrawDock();
-   foreach(var w in Cards){
-    w.Foreground=Ink;w.Sheet.BorderBrush=B("#68FFFFFF");
-    w.Paint();w.Body.Repaint();w.RefreshAlarm();w.Refresh();
-   }
-   Settings();
+   if(page==1)Library();else if(page==2)Settings();
   }
+  void ToggleTheme(){Board.FollowSystem=false;ApplyTheme(!Dark);}
   void Design(){
    var p=Screen(7,"Оформление всех заметок",194);
    p.Children.Add(PaletteEntry());

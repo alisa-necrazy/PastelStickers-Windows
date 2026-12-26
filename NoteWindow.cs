@@ -9,7 +9,7 @@ using System.Globalization;
 using static Stickers.Ui;
 
 namespace Stickers {
-public class NoteWindow:Surface {
+public partial class NoteWindow:Surface {
  public bool AllowClose; public Card Model;
  public TextBox Heading;
  public Editor Body;
@@ -31,6 +31,12 @@ public class NoteWindow:Surface {
  public NoteWindow(Card card,bool training=false){
   Training=training;
   Model=card;Title=card.Title.Length==0?"Стикер":card.Title;
+  if(card.Hidden&&!training)return;
+  Build();
+ }
+ internal void Build(){
+  if(Body!=null)return;
+  var card=Model;
   MinWidth=238+Pad*2;MinHeight=144+Pad*2;
   Put(card.X,card.Y,card.W,card.H);
   Topmost=card.Pinned;
@@ -44,7 +50,7 @@ public class NoteWindow:Surface {
   top.Children.Add(foldedTitle);
   top.MouseLeftButtonDown+=(s,e)=>{if(e.OriginalSource is DependencyObject obj){
    for(var el=obj;el!=null&&el!=top;el=el is Visual?VisualTreeHelper.GetParent(el):null)if(el is ButtonBase)return;
-  }if(e.ClickCount==2){e.Handled=true;Fold();}else MoveByMouse(s,e);};At(Root,top,0);
+  }if(e.ClickCount==2){e.Handled=true;Fold();}else {var prev=new Point(Left,Top);MoveByMouse(s,e);if(!Training&&(Left!=prev.X||Top!=prev.Y))Host.SnapNote(this);}};At(Root,top,0);
   NewBtn=Btn(Icon("Plus",19),"Создать заметку",()=>Host.New(Model.Color),28,28);
   NewBtn.HorizontalAlignment=HorizontalAlignment.Left;NewBtn.Margin=new Thickness(6,0,0,0);top.Children.Add(NewBtn);
   Dots=Icon("GripHorizontal",17);Dots.Opacity=.48;Dots.HorizontalAlignment=HorizontalAlignment.Center;top.Children.Add(Dots);
@@ -63,7 +69,7 @@ public class NoteWindow:Surface {
   ph.VerticalAlignment=VerticalAlignment.Top;
   ph.SetBinding(MaxHeightProperty,new System.Windows.Data.Binding("ActualHeight"){Source=Heading});
   titleGrid.Children.Add(ph);titleGrid.Children.Add(Heading);At(Root,titleGrid,1);
-  Heading.TextChanged+=(s,e)=>{Model.Title=Heading.Text;Title=Heading.Text.Length==0?"Стикер":Heading.Text;ShowTitle();Edit();};
+  Heading.TextChanged+=(s,e)=>{BeforeEdit();Model.Title=Heading.Text;Title=Heading.Text.Length==0?"Стикер":Heading.Text;ShowTitle();Edit();};
   Heading.LostKeyboardFocus+=(s,e)=>{Heading.ScrollToHome();ShowTitle();};
   Heading.ToolTipOpening+=(s,e)=>{if(Heading.ExtentHeight<=Heading.ViewportHeight+0.5)e.Handled=true;};
   Body=new Editor(card){Margin=new Thickness(13,0,12,5)};
@@ -76,7 +82,7 @@ public class NoteWindow:Surface {
    copy.HorizontalAlignment=HorizontalAlignment.Right;copy.VerticalAlignment=VerticalAlignment.Top;copy.Margin=new Thickness(0,4,22,0);center.Children.Add(copy);
    Body.Margin=new Thickness(13,0,50,4);
   }
-  Body.Changed=()=>{Model.Lines=Body.Snapshot();Edit();};
+  Body.Changed=()=>{BeforeEdit();Model.Lines=Body.Snapshot();Edit();QueueGrow();};
   Heading.PreviewKeyDown+=(s,e)=>{
    if(e.Key==Key.Enter||(e.Key==Key.Down&&Keyboard.Modifiers==ModifierKeys.None&&Heading.LineCount>0&&Heading.GetLineIndexFromCharacterIndex(Heading.CaretIndex)==Heading.LineCount-1)){
     e.Handled=true;Body.Focus();Body.CaretPosition=Body.Document.ContentStart.GetInsertionPosition(System.Windows.Documents.LogicalDirection.Forward);
@@ -104,16 +110,18 @@ public class NoteWindow:Surface {
   var resize=resizeMark=Icon("Resize",16);resize.Opacity=.34;resize.IsHitTestVisible=false;resize.HorizontalAlignment=HorizontalAlignment.Right;resize.VerticalAlignment=VerticalAlignment.Bottom;resize.Margin=new Thickness(3);
   At(Root,resize,0);Grid.SetRowSpan(resize,5);
   At(Root,Grip,0);Grid.SetRowSpan(Grip,5);
-  Grip.DragDelta+=(s,e)=>{var r=Work(Left+Pad,Top+Pad,Width-2*Pad,Height-2*Pad);Width=Clamp(Width+e.HorizontalChange,MinWidth,r.Right-Left+Pad);Height=Clamp(Height+e.VerticalChange,MinHeight,r.Bottom-Top+Pad);};
+  Grip.DragDelta+=(s,e)=>{Model.ManualHeight=true;var r=Work(Left+Pad,Top+Pad,Width-2*Pad,Height-2*Pad);Width=Clamp(Width+e.HorizontalChange,MinWidth,r.Right-Left+Pad);Height=Clamp(Height+e.VerticalChange,MinHeight,r.Bottom-Top+Pad);};
+  Deactivated+=(s,e)=>lastRevision=0;
   Activated+=(s,e)=>{Opacity=1;Refresh();};Deactivated+=(s,e)=>{Opacity=1-Model.Transparency/100d;editing=false;Refresh();Host.Flush();};
   PreviewMouseDown+=(s,e)=>Host.Touch(this);
   Body.PreviewMouseDown+=(s,e)=>{editing=true;Refresh();};Heading.PreviewMouseDown+=(s,e)=>{if(Heading.IsKeyboardFocused){editing=true;Refresh();}};
   Heading.GotKeyboardFocus+=(s,e)=>{editing=true;Refresh();};Body.GotKeyboardFocus+=(s,e)=>{editing=true;Refresh();};
   LocationChanged+=(s,e)=>Remember();SizeChanged+=(s,e)=>{Remember();Refresh();};
   PreviewKeyDown+=(s,e)=>{
-   if(Training&&e.Key==Key.Escape){e.Handled=true;Host.Tour?.End();return;}
-   if(Training&&Keyboard.Modifiers.HasFlag(ModifierKeys.Control)&&e.Key!=Key.R&&e.Key!=Key.W&&e.Key!=Key.C){e.Handled=true;return;}
-   if(e.Key==Key.Escape){Keyboard.ClearFocus();editing=false;Refresh();e.Handled=true;}
+   if(Training&&e.Key==Key.Escape){e.Handled=true;Host.Tour?.Conceal();return;}
+   if(Training&&Host.Tour?.Step==7&&e.Key==Key.Return&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Host.Tour.Keep();return;}
+   if(Training&&Keyboard.Modifiers.HasFlag(ModifierKeys.Control)&&(e.Key==Key.N||e.Key==Key.M||e.Key==Key.T||e.Key==Key.F)){e.Handled=true;return;}
+   if(e.Key==Key.Escape){Host.EndFocus();manualTools=false;Keyboard.ClearFocus();editing=false;Refresh();e.Handled=true;}
    if(e.Key==Key.Tab&&Body.IsKeyboardFocused&&Keyboard.Modifiers==ModifierKeys.None){
     var mark=Body.CaretPosition.Paragraph?.Inlines.FirstInline as System.Windows.Documents.InlineUIContainer;
     if(mark?.Child is Border task&&task.Focusable){e.Handled=true;task.Focus();return;}
@@ -137,14 +145,14 @@ public class NoteWindow:Surface {
 #if !TEST
   Loaded+=(s,e)=>{if(Host.Motion)FadeIn();};
 #endif
-  Paint();ApplyType();RefreshAlarm();Refresh();SetFolded();
+  Paint();ApplyType();RefreshAlarm();Refresh();SetFolded();InstallTools(titleGrid);
  }
  void FadeIn(){
   Sheet.BeginAnimation(OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.35,1,TimeSpan.FromMilliseconds(135)));
  }
  internal void Fold(){
   if(Training)return;
-  if(!Model.Folded){Remember();Keyboard.ClearFocus();}
+  Build();Host.OnLeaving(this);if(!Model.Folded){Remember();Keyboard.ClearFocus();}
   Model.Folded=!Model.Folded;Model.Draft=false;SetFolded();Host.Changed();Host.Flush();
  }
  void SetFolded(){
@@ -164,23 +172,26 @@ public class NoteWindow:Surface {
     Height=Model.H+2*Pad;RefreshAlarm();Refresh();
     Put(Model.X,Model.Y,Model.W,Math.Max(Model.H,MinHeight-46));
    }
+   SyncFold();
   }finally{sizing=false;}
   Refresh();
  }
  internal void ApplyToolbar(){
+  if(top==null)return;
   top.Height=Host.SlimRail?30:36;
   Dots.Visibility=Host.SlimRail?Visibility.Collapsed:Visibility.Visible;
   NewBtn.Content=Icon("Plus",Host.SlimRail?17:19);
   if(foldedTitle!=null&&Body!=null){if(Model.Folded)SetFolded();else Refresh();}
-  NewBtn.Opacity=More.Opacity=CloseBtn.Opacity=Host.SlimRail?.8:1;
+  NewBtn.Opacity=More.Opacity=CloseBtn.Opacity=Host.SlimRail?.86:.92;
  }
- void Edit(){if(Training){Host.Tour?.Observe(this);return;}if(!Host.Empty(Model))Model.Draft=false;if(Model.Example){Model.Example=false;RefreshAlarm();}Host.Touch(this);Host.Changed();}
+ void Edit(){Model.Modified=DateTime.UtcNow.Ticks;if(Training){Host.Tour?.Observe(this);return;}if(!Host.Empty(Model))Model.Draft=false;if(Model.Example){Model.Example=false;RefreshAlarm();}Host.Touch(this);Host.Changed();}
  public void Remember(){
   if(Training||sizing||!IsLoaded||WindowState!=WindowState.Normal||!IsVisible)return;
   Model.X=Left+Pad;Model.Y=Top+Pad;Model.W=Width-2*Pad;if(!Model.Folded)Model.H=Height-2*Pad;
   Host.Changed();
  }
  public void Paint(){
+  if(Body==null)return;
   var bg=PaletteBook.Paint(Ui.Colors[Model.Color]).Color;
   var tint=Color.FromRgb((byte)(255-(255-bg.R)*.17),(byte)(255-(255-bg.G)*.17),(byte)(255-(255-bg.B)*.17));
   Opacity=IsActive?1:1-Model.Transparency/100d;
@@ -190,9 +201,10 @@ public class NoteWindow:Surface {
   Band.BorderBrush=B(Host.Dark?"#33FFFFFF":"#19000000");Band.BorderThickness=new Thickness(0,0,0,1);
   Pin.Background=Model.Pinned?B(Inks[Model.Color]=="#FFFFFF"?"#38FFFFFF":"#27000000"):Brushes.Transparent;
   if(foot!=null)foot.BorderBrush=B("#232F2600");
-  Topmost=Model.Pinned;Pin.Content=Icon("Pin",16,Model.Pinned);Pin.ToolTip=Model.Pinned?"Открепить":"Поверх всех окон";
+  Topmost=Model.Pinned;System.Windows.Automation.AutomationProperties.SetName(Pin,Model.Pinned?"Открепить":"Поверх всех окон");Pin.Content=Icon("Pin",16,Model.Pinned);Pin.ToolTip=Model.Pinned?"Открепить":"Поверх всех окон";
  }
  public void ApplyType(){
+  if(Body==null)return;
   int f=Host.Board.Typeface, size=Host.Board.TextSize;
   Heading.FontFamily=ph.FontFamily=new FontFamily(Host.Families[f]);
   Heading.FontSize=ph.FontSize=Model.Code?size+2:Math.Round(size*23.0/18);
@@ -212,11 +224,11 @@ public class NoteWindow:Surface {
   Heading.ToolTip=!typing&&!empty?Heading.Text:null;
  }
  public void Refresh(){
-  if(Model.Folded)return;
+  if(Model.Folded||Body==null)return;
   bool edit=Training||editing&&IsActive&&(Body.IsKeyboardFocusWithin||foot.IsKeyboardFocusWithin);
-  MinHeight=Training?Pad*2+290:Pad*2+(Alert.Visibility==Visibility.Visible?187:144)+(Model.Code?16:0)+(Host.Board.TextSize>16?14:0);
+  MinHeight=Training?Pad*2+188:Pad*2+(Alert.Visibility==Visibility.Visible?187:144)+(Model.Code?16:0)+(Host.Board.TextSize>16?14:0);
   if(Height<MinHeight)Put(Left+Pad,Top+Pad,Width-2*Pad,MinHeight-2*Pad);
-  foot.Visibility=edit?Visibility.Visible:Visibility.Collapsed;
+  foot.Visibility=edit&&!Model.Locked?Visibility.Visible:Visibility.Collapsed;
   // Reserve space for the first body line, the reminder and the formatting controls.
   double available=Height-2*Pad-19-top.Height-(edit?foot.Height:0)-(Alert.Visibility==Visibility.Visible?41:0)-Body.Document.LineHeight;
   double line=Math.Ceiling(Heading.FontFamily.LineSpacing*Heading.FontSize);
@@ -229,13 +241,15 @@ public class NoteWindow:Surface {
   if(Model.Color==color)return;
   Model.Color=color;Paint();Edit();Refresh();Host.Flush();
  }
- public void Conceal(){if(Training){if(Host.Tour?.Sample==this)Host.Tour.Conceal();return;}if(Model.Draft&&Host.Empty(Model)){Host.RemoveWindow(this);return;}Model.Hidden=true;Host.Changed();Hide();Host.Flush();}
+ public void Conceal(){Host.OnLeaving(this);if(Training){if(Host.Tour?.Sample==this)Host.Tour.Conceal();return;}if(Model.Draft&&Host.Empty(Model)){Host.RemoveWindow(this);return;}Model.Hidden=true;Host.Changed();Hide();Host.Flush();}
  public void Reveal(){
-  Model.Hidden=false;
+  Host.OnLeaving(this);
+  Build();Model.Hidden=false;
   if(!IsVisible)Show();
   WindowState=WindowState.Normal;Host.RaiseExplicitly(this);Activate();Host.Changed();
  }
  public void RefreshAlarm(){
+  if(Body==null)return;
   if(Model.Folded){Alert.Visibility=Visibility.Collapsed;return;}
   Alert.Visibility=Model.Due==0?Visibility.Collapsed:Visibility.Visible;
   if(Model.Due==0){
@@ -250,7 +264,7 @@ public class NoteWindow:Surface {
  public void Alarm(){
   if(TrainingAlarm!=null){TrainingAlarm.Activate();return;}
   var win=new Surface{Owner=this,Title="Напоминание",Topmost=true};
-  win.Put(Left+Pad,Top+Pad,338,277);
+  win.Put(Left+Pad,Top+Pad,338,321);
   var p=new StackPanel{Margin=new Thickness(19,14,19,12)};
   win.Root.Children.Add(p);var title=Text("Напоминание",20,true);title.Cursor=Cursors.SizeAll;title.MouseLeftButtonDown+=win.MoveByMouse;p.Children.Add(title);
   var dt=Model.Due>0?new DateTime(Model.Due,DateTimeKind.Utc).ToLocalTime():DateTime.Now.AddHours(1);
@@ -268,6 +282,19 @@ public class NoteWindow:Surface {
   dates.Children.Add(Btn(Icon("Calendar",17),"Календарь",()=>{pop.IsOpen=true;calendar.Focus();},33,32));
   row.Children.Add(new Border{Background=B("#EEF2F8"),CornerRadius=new CornerRadius(7),Padding=new Thickness(5,2,5,2),Child=dates});
   row.Children.Add(new Border{Margin=new Thickness(10,0,0,0),Background=B("#EEF2F8"),CornerRadius=new CornerRadius(7),Padding=new Thickness(8,3,8,3),Child=time});
+  var quick=Row();quick.Margin=new Thickness(0,0,0,9);
+  foreach(var name in new[]{"+15 мин","+1 час","Вечером","Завтра"}){
+   var b=Btn(Text(name,13,true),name,()=>{
+    var now=DateTime.Now;
+    var at=name=="+15 мин"?now.AddMinutes(15):name=="+1 час"?now.AddHours(1):name=="Вечером"?now.Date.AddHours(19):now.Date.AddDays(1).AddHours(9);
+    date.Text=at.ToString("dd.MM.yyyy");time.Text=at.ToString("HH:mm");calendar.DisplayDate=at.Date;
+   },72,29);
+   b.Margin=new Thickness(0,0,2,0);b.Background=B("#E6F0FF");b.Foreground=B("#185D9D");
+   if(name=="Вечером"){b.IsEnabled=DateTime.Now.Hour<19;b.ToolTip="Сегодня в 19:00";if(!b.IsEnabled)b.Opacity=.45;}
+   if(name=="Завтра")b.ToolTip="Завтра в 09:00";
+   quick.Children.Add(b);
+  }
+  p.Children.Add(quick);
   p.Children.Add(Text("Повтор",13,true));
   var repeat=Model.Repeat;
   var choices=Row();choices.Margin=new Thickness(0,5,0,10);p.Children.Add(choices);
@@ -292,7 +319,7 @@ public class NoteWindow:Surface {
   if(Model.Due>0)buttons.Children.Add(Btn(Text("Убрать",15),"Снять напоминание",()=>save(0),88));
   win.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape)win.Close();};
   win.Loaded+=(s,e)=>{time.Focus();time.SelectAll();};win.Closed+=(s,e)=>{pop.IsOpen=false;TrainingAlarm=null;};
-  if(Training){TrainingAlarm=win;win.Show();}else win.ShowDialog();
+  if(Training){TrainingAlarm=win;Host.Tour?.PauseFor(win);win.Show();}else win.ShowDialog();
  }
 }
 }

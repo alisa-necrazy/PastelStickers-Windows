@@ -55,7 +55,7 @@ public static partial class Host {
    wake=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\PastelStickers.Show."+id);
    if(!first){wake.Set();return;}
    app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
-   app.SessionEnding+=(s,e)=>{Quitting=true;Flush();};
+   app.SessionEnding+=(s,e)=>{Tour?.SaveOnExit();Quitting=true;Flush();};
    app.Exit+=(s,e)=>{Quitting=true;Flush();tray?.Dispose();appIcon?.Dispose();registration?.Unregister(null);};
    string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PastelStickers");
 #if TEST
@@ -71,7 +71,7 @@ public static partial class Host {
     Board=new Board{CompactLayout=true};Board.Notes.Add(new Card{X=SystemParameters.WorkArea.Left+85,Y=SystemParameters.WorkArea.Top+80,Draft=true}.Line(""));
 #endif
     Data.Save(Board);
-   }else if(!File.Exists(Data.FileName+".before-1.11"))File.Copy(Data.FileName,Data.FileName+".before-1.11");
+   }else if(!File.Exists(Data.FileName+".before-1.12"))File.Copy(Data.FileName,Data.FileName+".before-1.12");
    if(!Board.CompactLayout&&UpgradeLayout(Board)){
 
     string previous=Data.FileName+".before-1.1";
@@ -91,7 +91,9 @@ public static partial class Host {
     ApplyComfort(Board);Data.Save(Board);
    }
    if(!File.Exists(Data.FileName+".before-1.4"))File.Copy(Data.FileName,Data.FileName+".before-1.4");
+   if(Board.FollowSystem)Board.Dark=SystemDark();
    PaletteBook.Load(Board.Palette);
+   SetupDesktop();
    saver=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(350)};
    saver.Tick+=(s,e)=>Flush();
    CreateDock();CreateTray();
@@ -135,7 +137,7 @@ public static partial class Host {
  static void DisplayChanged(object sender,EventArgs e){
   app.Dispatcher.BeginInvoke(new Action(()=>{
    CancelPull();
-   foreach(var w in Cards)w.Put(w.Left+Surface.Pad,w.Top+Surface.Pad,w.Width-46,w.Height-46);
+   foreach(var w in Cards.Where(n=>n.Body!=null))w.Put(w.Left+Surface.Pad,w.Top+Surface.Pad,w.Width-46,w.Height-46);
    if(IsRail(PanelMode))DrawDock();else Dock.Put(Board.DockX,Board.DockY,PanelWidth(Board.DockStyle),48);
   }));
  }
@@ -176,15 +178,15 @@ public static partial class Host {
   CreateNote(model,false);
  }
  static void CreateNote(Card model,bool land){
-  model.Draft=true;var n=new NoteWindow(model);Board.Notes.Add(model);Cards.Add(n);Touch(n);n.Reveal();
+  model.Created=model.Modified=DateTime.UtcNow.Ticks;model.Draft=true;var n=new NoteWindow(model);Board.Notes.Add(model);Cards.Add(n);Touch(n);n.Reveal();
   if(land&&Motion)PaperVisual.Stick(n);
-  n.Body.Focus();Changed();Flush();
+  if(!string.IsNullOrEmpty(pendingText)){var paste=pendingText;pendingText=null;n.Body.AppendText(paste);}n.Body.Focus();Changed();Flush();
  }
  public static void Delete(NoteWindow w){
   Recycle(w);
  }
   public static void Quit(){
-  Flush();if(dirty){Warn("Остались несохранённые изменения. Проверьте доступ к папке с заметками.");return;}
+  Tour?.SaveOnExit();Flush();if(dirty){Warn("Остались несохранённые изменения. Проверьте доступ к папке с заметками.");return;}
   Tour?.End(false);CancelPull();Quitting=true;clock.Stop();SystemEvents.DisplaySettingsChanged-=DisplayChanged;app.Shutdown();
  }
  static DateTime lastDate=DateTime.Today;
@@ -213,7 +215,7 @@ public static partial class Host {
  }
  public static void ShowDock(){
   if(TeachingRail){Tour.Activate();return;}
-  Board.DockHidden=false;Dock.ShowActivated=true;Dock.Show();Dock.WindowState=WindowState.Normal;Dock.Topmost=IsRail(Board.DockStyle)&&Board.RailTopmost;Dock.Activate();Changed();
+  Dock.Opacity=1;Board.DockHidden=false;Dock.ShowActivated=true;Dock.Show();Dock.WindowState=WindowState.Normal;Dock.Topmost=IsRail(Board.DockStyle)&&Board.RailTopmost;Dock.Activate();Changed();
  }
  static void HideDock(){if(TeachingRail)Tour.End();CancelPull();Board.DockHidden=true;Dock.Hide();Changed();Flush();}
  static string Label(Card c){

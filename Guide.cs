@@ -14,13 +14,13 @@ namespace Stickers {
 public static partial class Host {
  internal static Guide Tour;
  internal static bool RestoringPanel;
- internal static void OfferGuide(){if(!Board.DesktopPracticeSeen)OpenGuide();}
+ internal static void OfferGuide(){if(!Board.LightPracticeSeen)OpenGuide();}
  internal static void OpenGuide(){
   if(Quitting)return;
   if(Tour==null){CancelPull();Tour=new Guide();Tour.Start();}
   else Tour.Activate();
  }
- // The lesson borrows the active rail. Its card never enters Board, Cards or Trash.
+ // The sample is separate until Keep promotes it to a regular note.
  internal sealed class Guide {
   internal int Step;
   internal NoteWindow Sample;
@@ -29,13 +29,14 @@ public static partial class Host {
   internal event EventHandler Finished;
   internal readonly Popup Hint=new Popup{AllowsTransparency=true,StaysOpen=true,Focusable=false};
   internal Border Tip;
-  Border strip;
+  bool written;
+  bool exitRequested;
   bool ended,borrowed,wasVisible,wasTop,hadSingle;
   double left,top,width,height;
   int initial;
   bool pin,task,alarm,color;
   bool Single=>hadSingle||PaletteBook.Single;
-  int Total=>Single?5:6;
+  int Total=>Single?6:7;
   internal void Start(){
    BorrowRail();
   }
@@ -70,7 +71,7 @@ public static partial class Host {
    var head=new DockPanel();
    string arrow=new[]{"←","↑","→","↓"}[Board.Edge];
    var heading=Text(WaitingForReturn?"Верните листок":arrow+"  Оторвите стикер",16,true);
-   var counter=Text((WaitingForReturn?Total:1)+" / "+Total,12,true);counter.Foreground=B("#606D80");
+   var counter=Text(WaitingForReturn?"Финиш":"1 / "+Total,12,true);counter.Foreground=B("#606D80");
    DockPanel.SetDock(counter,System.Windows.Controls.Dock.Right);head.Children.Add(counter);head.Children.Add(heading);p.Children.Add(head);
    var hint=Text(WaitingForReturn?"Откройте «Все заметки» и нажмите на «Пробный стикер». Можно через Alt + Tab.":"Потяните цветной язычок от края экрана и отпустите на рабочем столе.",14);
    hint.TextWrapping=TextWrapping.Wrap;hint.LineHeight=19;hint.Margin=new Thickness(0,5,0,9);p.Children.Add(hint);
@@ -98,77 +99,130 @@ public static partial class Host {
   }
   internal void ClickSheet(int colorIndex){
    var r=Display;
-   Land(colorIndex,new Point(r.Left+(r.Width-348)/2,r.Top+(r.Height-306)/2),false);
+   Land(colorIndex,new Point(r.Left+(r.Width-300)/2,r.Top+(r.Height-202)/2),false);
   }
   internal void Land(int index,Point pos,bool motion){
    if(ended||Step!=0)return;
    Step=1;initial=index;hadSingle=PaletteBook.Single;
    RestoreRail();
-   var card=new Card{Title="Пробный стикер",X=pos.X,Y=pos.Y,W=348,H=306,Color=index}
-    .Line("Купить билет","box").Line("Взять плед и термос","box");
+   var card=new Card{Title="Пробный стикер",X=pos.X,Y=pos.Y,W=300,H=202,Color=index}.Line("");
    var n=Sample=new NoteWindow(card,true);
-   n.Heading.IsReadOnly=true;n.Body.IsReadOnly=true;n.Body.IsDocumentEnabled=true;
-   n.NewBtn.IsEnabled=false;n.NewBtn.Opacity=.3;n.Grip.IsEnabled=false;n.FormatBar.IsEnabled=false;n.FormatBar.Opacity=.45;
-   n.Heading.Focusable=false;
-   var bar=n.Root.Children.Cast<UIElement>().First(v=>Grid.GetRow(v)==0);
-   n.Root.Children.Remove(bar);
-   var group=new StackPanel();group.Children.Add(bar);
-   strip=new Border{Background=B("#E6F0FF"),Padding=new Thickness(12,7,10,7)};
-   AutomationProperties.SetLiveSetting(strip,AutomationLiveSetting.Polite);
-   group.Children.Add(strip);At(n.Root,group,0);
-   n.Show();n.Activate();n.Pin.Focus();
+   // Keep room for the tallest hint even when the practice sheet is resized.
+   n.MaxHeight=Math.Max(n.MinHeight,Work(pos.X,pos.Y,300,202).Height-2*152+2*Surface.Pad);
+   n.Heading.IsReadOnly=true;n.NewBtn.IsEnabled=false;n.NewBtn.Opacity=.35;n.Heading.Focusable=false;
+   n.LocationChanged+=(s,e)=>Reposition();
+   n.SizeChanged+=(s,e)=>Reposition();
+   n.Show();n.Activate();n.Body.Focus();
    if(motion&&Motion)PaperVisual.Stick(n);
    Explain();
   }
   internal void Observe(NoteWindow n){
-   if(ended||n!=Sample||WaitingForReturn||Step>=7)return;
+   if(ended||n!=Sample||WaitingForReturn||Step==7||exitRequested)return;
+   written|=n.Model.Lines.Any(line=>line.Any(p=>!string.IsNullOrWhiteSpace(p.Text)));
    pin|=n.Model.Pinned;
-   task|=n.Model.Lines.Any(line=>line.Any(x=>x.Marker=="checked"));
-   alarm|=n.Model.Due>0;
-   color|=n.Model.Color!=initial;
-   int target=!pin?1:!task?2:!alarm?3:(!color&&!Single)?4:5;
+   task|=n.Model.Lines.Any(line=>line.Any(x=>x.Marker=="checked"||x.Marker=="box"));
+   alarm|=n.Model.Due>0;color|=n.Model.Color!=initial;
+   int target=!written?1:!pin?2:!task?3:!alarm?4:(!color&&!Single)?8:5;
    if(Step!=target){Step=target;Explain();}
+  }
+  internal void PauseFor(Window window){
+   HideHint();
+   window.Closed+=(s,e)=>{
+    if(!ended&&!NeedsRail&&Sample.IsVisible)Explain();
+   };
   }
   void Explain(){
    if(ended||Sample==null)return;
-   var n=Sample;
-   n.Paint();
-   n.More.IsEnabled=!Single;n.More.Opacity=Single?.3:1;
-   bool done=Step==7;
-   var p=new StackPanel();strip.Child=p;
-   var head=new DockPanel();
-   var label=done?"Готово":"Пропустить обучение";
-   var skip=Btn(Text(label,13,done),label,()=>End(),done?82:145,26);
-   skip.Foreground=B(done?"#185D9D":"#606D80");if(done)skip.Background=B("#D6E8FF");
-   DockPanel.SetDock(skip,System.Windows.Controls.Dock.Right);head.Children.Add(skip);
-   var title=Text(done?"Всё получилось!":"Шаг "+Math.Min(Step+1,Total)+" из "+Total,14,true);
+   HideHint();
+   var n=Sample;n.Paint();
+   n.More.IsEnabled=!Single;n.More.Opacity=Single?.35:1;
+   bool done=Step==7||exitRequested;
+   int index=Step==8?6:Step==5?Total:Step+1;
+   var p=new StackPanel{Margin=new Thickness(13,10,13,10)};
+   var head=new DockPanel();var skip=Btn(Text("Пропустить обучение",12),"Пропустить обучение",()=>End(),136,25);
+   skip.Foreground=B("#606D80");
+   if(!done){DockPanel.SetDock(skip,System.Windows.Controls.Dock.Right);head.Children.Add(skip);}
+   var title=Text(exitRequested?"Закончить обучение?":done?"Всё получилось!":"Шаг "+index+" из "+Total,14,true);
    title.Foreground=B("#185D9D");head.Children.Add(title);p.Children.Add(head);
-   string[] tips={"","Нажмите на булавку вверху, чтобы закрепить этот листок поверх окон.",
-    "Поставьте галочку рядом с любым делом в списке ниже.",
-    "Нажмите на колокольчик внизу и задайте время. Уведомления не будет.",
-    "Нажмите «…» и выберите другой цвет для этого стикера.",
-    "Нажмите крестик вверху. Листок скроется, а затем мы его вернём.","",
-    "Листок вернулся. Нажмите «Готово», чтобы убрать пробную запись."};
-   var msg=Text(tips[Step],14);msg.TextWrapping=TextWrapping.Wrap;msg.LineHeight=19;
-   msg.Foreground=B("#222C39");msg.Margin=new Thickness(0,2,0,3);p.Children.Add(msg);
-   foreach(var b in new[]{n.Pin,n.More,n.Bell,n.CloseBtn}){
-    b.BorderThickness=new Thickness(0);
-    if(b!=n.Pin)b.Background=Brushes.Transparent;
+   string[] tips={"","Напишите на листке своё первое дело. В конце можно сохранить запись.",
+    "Нажмите на булавку, чтобы листок оставался поверх окон.",
+    "Нажмите на значок с галочкой внизу, чтобы создать список дел.",
+    "Нажмите на колокольчик и выберите время. Это пробное напоминание.",
+    "Скройте листок крестиком. Затем мы его вернём через Alt + Tab.","",
+    "Сохранить запись без напоминания? Можно нажать Ctrl + Enter.",
+    "Откройте «…» и выберите другой цвет листка."};
+   var msg=Text(exitRequested?"Оставить запись на рабочем столе или убрать пробный листок?":tips[Step],14);msg.TextWrapping=TextWrapping.Wrap;msg.LineHeight=19;msg.Margin=new Thickness(0,4,0,2);p.Children.Add(msg);
+   if(done){
+    var row=Row();row.Margin=new Thickness(0,8,0,0);
+    var save=Btn(Text("Оставить стикер",14,true),"Оставить стикер",Keep,152,32);
+    save.Background=B("#E6F0FF");save.Foreground=B("#185D9D");row.Children.Add(save);
+    row.Children.Add(Btn(Text("Убрать",14),"Убрать",()=>End(!exitRequested),96));p.Children.Add(row);
    }
-   Button hot=Step==1?n.Pin:Step==3?n.Bell:Step==4?n.More:Step==5?n.CloseBtn:null;
-   if(hot!=null)hot.Background=B(Step==3?"#C6E5FF":"#44000000");
+   Tip=new Border{Width=282,Background=B("#FCFDFF"),CornerRadius=new CornerRadius(13),BorderBrush=B("#E1E7EF"),BorderThickness=new Thickness(1),Child=p};
+   AutomationProperties.SetLiveSetting(Tip,AutomationLiveSetting.Polite);
+   Tip.Resources["Ink"]=B("#222C39");TextElement.SetForeground(Tip,B("#222C39"));TextElement.SetFontFamily(Tip,new FontFamily("Segoe UI"));
+   var check=(Button)n.FormatBar.Children[n.FormatBar.Children.Count-1];
+   foreach(var b in new[]{check,n.More,n.Bell,n.CloseBtn})b.Background=Brushes.Transparent;
+   Button hot=Step==2?n.Pin:Step==3?check:Step==4?n.Bell:Step==8?n.More:Step==5?n.CloseBtn:null;
+   if(hot!=null)hot.Background=B(Step==3||Step==4?"#C6E5FF":"#44000000");
    n.Refresh();
+   Hint.PlacementTarget=n.Sheet;Hint.Placement=PlacementMode.Absolute;
+   Hint.Child=Tip;
+   Tip.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+   Tip.SizeChanged+=(s,e)=>{if(s==Tip)Reposition();};
+   PositionTip(Tip.DesiredSize);
+   Hint.IsOpen=n.TrainingAlarm==null&&CurrentMenu?.Owner!=n;
+  }
+  void Reposition(){
+   if(ended||NeedsRail||!Hint.IsOpen||Sample==null||!Sample.IsVisible)return;
+   PositionTip(Tip.ActualHeight>0?Tip.RenderSize:Tip.DesiredSize);
+  }
+  // Use the untransformed sheet, not the animated curl or the shadow.
+  void PositionTip(Size size){
+   var n=Sample;
+   var sheet=new Rect(n.Left+Surface.Pad,n.Top+Surface.Pad,n.Width-2*Surface.Pad,n.Height-2*Surface.Pad);
+   var area=Work(sheet.X,sheet.Y,sheet.Width,sheet.Height);
+   var pos=TipPosition(area,sheet,size,Step==2||Step==8||Step==5);
+   Hint.HorizontalOffset=pos.X;Hint.VerticalOffset=pos.Y;
+  }
+  internal static Point TipPosition(Rect area,Rect sheet,Size size,bool preferTop){
+   const double gap=12,margin=5;
+   double x=Clamp(sheet.X+(sheet.Width-size.Width)/2,area.Left+margin,area.Right-size.Width-margin);
+   double y=Clamp(sheet.Y+(sheet.Height-size.Height)/2,area.Top+margin,area.Bottom-size.Height-margin);
+   double above=sheet.Top-gap-size.Height,below=sheet.Bottom+gap;
+   bool topFits=above>=area.Top+margin,bottomFits=below+size.Height<=area.Bottom-margin;
+   if(topFits&&(preferTop||!bottomFits))return new Point(x,above);
+   if(bottomFits)return new Point(x,below);
+   if(sheet.Right+gap+size.Width<=area.Right-margin)return new Point(sheet.Right+gap,y);
+   if(sheet.Left-gap-size.Width>=area.Left+margin)return new Point(sheet.Left-gap-size.Width,y);
+   // A manually enlarged sheet may fill a small display. Keep both toolbars clear.
+   return new Point(x,y);
+  }
+  internal void Keep(){
+   if(ended||Sample==null)return;
+   var c=Sample.Model;c.Title="";c.Hidden=false;c.Due=c.RepeatAnchor=0;c.Repeat=0;
+   c.X=Sample.Left+23;c.Y=Sample.Top+23;c.W=Sample.Width-46;c.H=Sample.Height-46;
+   End(Step==7);CreateNote(c,false);c.Draft=false;Changed();Flush();
   }
   internal void Conceal(){
    if(ended||Sample==null||WaitingForReturn)return;
-   if(Step==7){End();return;}
-   if(Step<5){End();return;}
+   if(Step!=5){
+    if(Step==7||exitRequested){Keep();return;}
+    if(written){exitRequested=true;Explain();}else End(false);
+    return;
+   }
    Sample.TrainingAlarm?.Close();
-   Sample.Model.Hidden=true;Sample.Hide();Step=6;BorrowRail();
+   HideHint();Sample.Model.Hidden=true;Sample.Hide();Step=6;BorrowRail();
   }
   internal void ReturnSample(){
    if(!WaitingForReturn||ended)return;
    Step=7;RestoreRail();Sample.Reveal();Explain();
+  }
+  internal void SaveOnExit(){
+   if(written&&Sample!=null&&!ended){
+    var c=Sample.Model;c.Title="";c.Hidden=true;c.Due=c.RepeatAnchor=0;c.Repeat=0;c.Created=DateTime.UtcNow.Ticks;
+    Board.Notes.Add(c);Changed();written=false;
+   }
   }
   internal void End(bool remember=true){
    if(ended)return;
@@ -182,7 +236,7 @@ public static partial class Host {
     if(WaitingForReturn&&CurrentMenu!=null)CurrentMenu.Dismiss();
    }
    if(remember&&!Quitting){
-    Board.DesktopPracticeSeen=Board.PracticeSeen=Board.TutorialSeen=Board.HideTips=true;
+    Board.LightPracticeSeen=Board.DesktopPracticeSeen=Board.PracticeSeen=Board.TutorialSeen=Board.HideTips=true;
     Changed();Flush();
    }
    Finished?.Invoke(this,EventArgs.Empty);
