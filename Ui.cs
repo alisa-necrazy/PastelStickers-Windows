@@ -22,7 +22,15 @@ public static class Ui {
   {"#A73440","#FF9C9C"},{"#CEE9FF","#30567C"},{"#C6E5FF","#30567C"},{"#232F2600","#30FFFFFF"},{"#69766B","#B3C9B6"},
   {"#FFCF61","#74520B"},{"#A2293D31","#B9C7D5"},{"#160071A5","#385670"},{"#68FFFFFF","#374556"}
  };
- public static SolidColorBrush B(string s){if(Host.Dark&&Night.TryGetValue(s,out var other))s=other;var b=new SolidColorBrush((Color)ColorConverter.ConvertFromString(s));b.Freeze();return b;}
+ public static SolidColorBrush B(string s){
+  if(SystemParameters.HighContrast){
+   switch(s.ToUpperInvariant()){
+    case "#252525":case "#222C39":case "#252A32":case "#596778":case "#606D80":case "#69766B":case "#185D9D":case "#A73440":return SystemColors.WindowTextBrush;
+    case "#E1E7EF":case "#E1E6ED":case "#68FFFFFF":case "#232F2600":return SystemColors.WindowTextBrush;
+    case "#FCFDFF":case "#FBFCFF":case "#EEF2F8":case "#F3F6FA":case "#E6F0FF":case "#C6E5FF":case "#CEE9FF":return SystemColors.WindowBrush;
+   }
+  }
+  if(Host.Dark&&Night.TryGetValue(s,out var other))s=other;var b=new SolidColorBrush((Color)ColorConverter.ConvertFromString(s));b.Freeze();return b;}
  public static TextBlock Text(string s,double size=16,bool bold=false)=>new TextBlock{Text=s,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,FontSize=size,VerticalAlignment=VerticalAlignment.Center};
  public static StackPanel Row()=>new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
  public static Border Sep()=>new Border{Width=1,Height=22,Background=B("#2C3B372D"),Margin=new Thickness(6,0,6,0)};

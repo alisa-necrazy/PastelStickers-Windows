@@ -1,4 +1,6 @@
 using System.Collections.Generic;namespace Stickers {static class Paths {public static Dictionary<string,string> Data=new Dictionary<string,string>{
+{"Sort","M4 5H20M4 12H14M4 19H9M19 11V21M16 18L19 21L22 18"},
+{"Star","M12 2L15.1 8.5L22 9.5L17 14.5L18.3 21.5L12 18.2L5.7 21.5L7 14.5L2 9.5L8.9 8.5Z"},
 {"Filter","M3 6H21 M6 12H18 M10 18H14"},
 {"Lock","M5 10H19V21H5Z M8 10V7A4 4 0 0 1 16 7V10 M12 14V17"},
 {"Calendar","M4 5H20V21H4Z M4 10H20 M8 3V7 M16 3V7 M8 14H10 M14 14H16 M8 17H10"},

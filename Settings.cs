@@ -9,10 +9,10 @@ public static partial class Host {
  internal sealed partial class NoteMenu {
   const int HistoryPage=30,MorePage=31;
   int sectionId;
-  static readonly string[] titles={"Настройки","Оформление","Рабочий стол","Эффекты","Основные","Данные и приложение"};
+  static readonly string[] titles={"Настройки","Оформление","Рабочий стол","Напоминания","Общие","Данные и обновления"};
   void SettingsContent(bool rail){
    int id=sectionId;
-   var p=Screen(2,titles[id],new[]{323,336,rail?373:247,rail?226:187,241,358}[id]);
+   var p=Screen(2,titles[id],new[]{323,426,rail?412:286,335,rail?344:308,358}[id]);
    Action<string,Action,string> row=(label,action,icon)=>p.Children.Add(ActionRow(label,action,icon));
    Action<string,Action,bool> toggle=(label,action,value)=>{
     var b=ActionRow(label,()=>{action();Changed();Flush();Settings();},null,Switch(value));
@@ -23,16 +23,18 @@ public static partial class Host {
     p.Children.Add(ActionRow(name,()=>Choices(k),null,tail));
    };
    if(id==0){
-    var icons=new[]{"","Type","PanelsTopLeft","Layers","Settings","Folder"};
+    var icons=new[]{"","Type","PanelsTopLeft","Bell","Settings","Folder"};
     for(int i=1;i<=5;i++){int j=i;p.Children.Add(ActionRow(titles[j],()=>{sectionId=j;Settings();},icons[i],Arrow()));}
     p.Children.Add(Divider());row("Как пользоваться",()=>Leave(OpenGuide),"SquareCheckBig");
    }else if(id==1){
+    p.Children.Add(PreviewSheet(Board.Typeface,Board.TextSize));
     p.Children.Add(ActionRow("Готовые темы",Themes,"Layers",Arrow()));
     p.Children.Add(PaletteEntry());choice("Шрифт",FontLabels[Board.Typeface],0);choice("Размер текста",Board.TextSize.ToString(),1);
     p.Children.Add(Divider());
     toggle("Тёмная тема",ToggleTheme,Dark);
     toggle("Как в Windows",()=>{Board.FollowSystem=!Board.FollowSystem;if(Board.FollowSystem)ApplyTheme(SystemDark());},Board.FollowSystem);
    }else if(id==2){
+    p.Children.Add(ActionRow("Рабочие пространства",()=>Spaces(false,true),"Folder",Arrow()));
     choice("Панель создания",Styles[Board.DockStyle],2);
     if(rail){
      choice("Край экрана",Edges[Board.Edge],3);
@@ -44,11 +46,18 @@ public static partial class Host {
     toggle("Увеличивать высоту при вводе",()=>Board.DisableGrow=!Board.DisableGrow,!Board.DisableGrow);
     row("Выровнять заметки",()=>Leave(()=>AlignNotes()),"Grid");
    }else if(id==3){
-    if(rail)toggle("Звук отрыва",()=>Board.PaperSound=!Board.PaperSound,Board.PaperSound);
-    toggle("Анимация",()=>Board.ReduceMotion=!Board.ReduceMotion,Motion);
-    p.Children.Add(Place(Wrapped("Прозрачность меняется отдельно в меню каждого стикера."),20,6,16));
-   }else if(id==4){
     toggle("Открывать при напоминании",()=>Board.OpenOnReminder=!Board.OpenOnReminder,Board.OpenOnReminder);
+    toggle("Звук напоминания",()=>Board.NoSound=!Board.NoSound,!Board.NoSound);
+    toggle("Предлагать время из текста",()=>{Board.NoSmartDates=!Board.NoSmartDates;foreach(var n in Cards)n.Suggest();},!Board.NoSmartDates);
+    p.Children.Add(ActionRow("Через",()=>Defaults(false),null,Line(Board.DefaultDelay+" мин",14,true,Blue)));
+    p.Children.Add(ActionRow("Повтор",()=>Defaults(true),null,Line(Repeats[Board.DefaultRepeat],14,true,Blue)));
+    p.Children.Add(Place(Wrapped("Напишите «завтра в 15:00» и подтвердите время. Уведомления работают, пока приложение запущено."),20,6,16));
+   }else if(id==4){
+    if(rail)toggle("Звук отрыва",()=>Board.PaperSound=!Board.PaperSound,Board.PaperSound);
+    if(SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast)toggle("Анимация",()=>Board.ReduceMotion=!Board.ReduceMotion,Motion);
+    else p.Children.Add(Place(Wrapped("Анимацию отключили в Windows."),20,6,16));
+    toggle("Подсказки",()=>{Board.NoHints=!Board.NoHints;Board.HintsSeen=0;},!Board.NoHints);
+    row("Быстрый старт · 3 шага",()=>Leave(StartShortGuide),"SquareCheckBig");
     toggle("Создать по Ctrl + Alt + N",()=>{Board.HotkeyOff=!Board.HotkeyOff;SetupHotkey();},!Board.HotkeyOff);
     toggle("Запуск при входе в Windows",ToggleStartup,Startup());
     p.Children.Add(Place(Wrapped("Ctrl + Shift + F открывает поиск из заметки."),20,8,16));
@@ -56,7 +65,16 @@ public static partial class Host {
     row("Экспорт заметок",()=>Transfer(true),"Copy");row("Импорт заметок",()=>Transfer(false),"Folder");
     row("Папка с заметками",()=>Leave(OpenFolder),"Folder");
     p.Children.Add(Divider());row("Обновления",UpdatePage,"Layers");row("Как пользоваться",()=>Leave(OpenGuide),"SquareCheckBig");
-    p.Children.Add(Place(Wrapped("Стикеры "+Updates.Running.ToString(3)+"  ·  Лёгкость\nКопия включает историю и корзину. Файл хранится без шифрования."),20,8,16));
+    p.Children.Add(Place(Wrapped("Стикеры "+Updates.Running.ToString(3)+"  ·  Простота\nКопия включает историю и корзину. Файл хранится без шифрования."),20,8,16));
+   }
+  }
+  static readonly string[] Repeats={"Один раз","Каждый день","Каждую неделю","Каждый месяц"};
+  void Defaults(bool repeat){
+   var p=Screen(43,repeat?"Повтор":"Время по умолчанию",228);
+   int[] delays={15,30,60,120};
+   for(int i=0;i<4;i++){
+    int j=i;bool chosen=repeat?Board.DefaultRepeat==i:Board.DefaultDelay==delays[i];
+    p.Children.Add(ActionRow(repeat?Repeats[i]:delays[i]+" мин",()=>{if(repeat)Board.DefaultRepeat=j;else Board.DefaultDelay=delays[j];Changed();Flush();Settings();},null,chosen?Icon("Check",16):null));
    }
   }
   void Themes(){

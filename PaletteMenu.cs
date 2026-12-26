@@ -79,9 +79,20 @@ public static partial class Host {
    return b;
   }
   static StackPanel CenterRow(){var r=Row();r.HorizontalAlignment=HorizontalAlignment.Center;return r;}
+  Border PreviewSheet(int f,int size,string hex=null,int opacity=0){
+   var color=hex??Ui.Colors[Board.Selected];var p=new StackPanel();
+   p.Children.Add(new Border{Background=PaletteBook.Paint(color),Height=16,CornerRadius=new CornerRadius(10,10,0,0)});
+   var h=Line("Планы на день",Math.Round(size*1.25),true);h.FontFamily=new FontFamily(Families[f]);
+   var text=Line("Зайти за кофе по пути домой",size);text.FontFamily=new FontFamily(Families[f==4?0:f]);
+   p.Children.Add(Place(h,13,5,8));p.Children.Add(Place(text,13,1,8,7));
+   var tint=PaletteBook.Paint(color).Color;
+   var paper=Dark?B("#212936"):new SolidColorBrush(Color.FromRgb((byte)(255-(255-tint.R)*.14),(byte)(255-(255-tint.G)*.14),(byte)(255-(255-tint.B)*.14)));
+   return new Border{Child=p,Width=width-40,CornerRadius=new CornerRadius(11),BorderBrush=B("#E1E7EF"),BorderThickness=new Thickness(1),Background=SystemParameters.HighContrast?SystemColors.WindowBrush:paper,Opacity=1-opacity/100d,Margin=new Thickness(0,5,0,8)};
+  }
+  Border colorPreview;
   void PalettePanel(){
    Hex=null;
-   var p=Screen(PalettePage,"Цвет стикеров",draft.Mode==0?466:draft.Mode==1?435:440);
+   var p=Screen(PalettePage,"Цвет стикеров",draft.Mode==0?576:draft.Mode==1?598:550);
    var head=(StackPanel)p.Children[0];
    head.Children.Add(Place(ButtonFor(Line("Все 24",14,true,Blue),"Все 24",Gallery,65,31),63));
    var modes=CenterRow();
@@ -92,7 +103,7 @@ public static partial class Host {
      draft.Mode=k;section=Array.FindIndex(PaletteBook.Groups,g=>g.Contains(draft.Set));Preview();
     }));
    }
-   p.Children.Add(modes);
+   p.Children.Add(modes);p.Children.Add(colorPreview=PreviewSheet(Board.Typeface,Board.TextSize));
    if(draft.Mode==0)Presets(p);
    else if(draft.Mode==1)OneColor(p);
    else Custom(p);
@@ -199,10 +210,26 @@ public static partial class Host {
     }
     p.Children.Add(Place(line,0,i==0?10:1));
    }
+   var favorites=CenterRow();
+   var star=ButtonFor(null,"Избранный цвет",()=>{
+    if(!Board.FavoriteColors.Remove(draft.Single)){
+     Board.FavoriteColors.Insert(0,draft.Single);
+     if(Board.FavoriteColors.Count>8)Board.FavoriteColors.RemoveAt(8);
+    }
+    Changed();Flush();PalettePanel();
+   },33,32);
+   favorites.Children.Add(star);
+   if(Board.FavoriteColors.Count==0)favorites.Children.Add(Line("Сохранить оттенок в избранное",13,false,Muted));
+   foreach(var saved in Board.FavoriteColors){
+    var btn=ButtonFor(Dot(saved,23),"Избранный "+saved,()=>field.Text=saved,33,32);btn.ToolTip=saved;favorites.Children.Add(btn);
+   }
+   p.Children.Add(Place(favorites,0,6));
    const string info="Один язычок для всех заметок. Прежние цвета вернутся при выборе палитры.";
    var hint=Line(info,13,false,Muted);hint.Width=308;hint.Height=41;hint.TextWrapping=TextWrapping.Wrap;
    p.Children.Add(Place(hint,0,8,0,3));
    Action update=()=>{
+    bool saved=Board.FavoriteColors.Contains(draft.Single);
+    star.Content=Icon("Star",18,saved);star.ToolTip=saved?"Убрать из избранного":"Сохранить оттенок";star.Foreground=Blue;
     var hex=draft.Single;box.Background=PaletteBook.Paint(hex);
     title.Foreground=edit.Foreground=PaletteBook.Paint(PaletteBook.InkFor(hex));
     for(int k=0;k<chips.Length;k++)((Border)chips[k].Content).Child=PaletteBook.Chips[k]==hex?Icon("Check",16):null;
@@ -213,7 +240,11 @@ public static partial class Host {
     applyColors.IsEnabled=ok;applyColors.Opacity=ok?1:.45;
     hint.Text=ok?info:"Введите шесть знаков от 0 до 9 и от A до F. Например, #A4C7DD.";
     hint.Foreground=ok?Muted:B("#A73440");
-    if(ok){draft.Single=hex;update();RepaintPalette(draft);}
+    star.IsEnabled=ok;
+    if(ok){draft.Single=hex;update();RepaintPalette(draft);
+     int idx=p.Children.IndexOf(colorPreview);
+     if(idx>=0){p.Children.RemoveAt(idx);p.Children.Insert(idx,colorPreview=PreviewSheet(Board.Typeface,Board.TextSize));}
+    }
    };
   }
   void Custom(StackPanel p){

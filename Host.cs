@@ -68,10 +68,11 @@ public static partial class Host {
 #if TEST
     Board=Examples();
 #else
-    Board=new Board{CompactLayout=true};Board.Notes.Add(new Card{X=SystemParameters.WorkArea.Left+85,Y=SystemParameters.WorkArea.Top+80,Draft=true}.Line(""));
+    Board=new Board{CompactLayout=true};
 #endif
     Data.Save(Board);
    }else if(!File.Exists(Data.FileName+".before-1.12"))File.Copy(Data.FileName,Data.FileName+".before-1.12");
+   if(!File.Exists(Data.FileName+".before-1.13"))File.Copy(Data.FileName,Data.FileName+".before-1.13");
    if(!Board.CompactLayout&&UpgradeLayout(Board)){
 
     string previous=Data.FileName+".before-1.1";
@@ -103,12 +104,12 @@ public static partial class Host {
    foreach(var c in Board.Notes)Cards.Add(new NoteWindow(c));
    // Lower the newest notes first so they stay above older overlapping notes.
    foreach(var w in Cards.Where(n=>n.Model.Pinned).Concat(Cards.Where(n=>!n.Model.Pinned).Reverse())){
-    if(w.Model.Hidden)continue;
+    if(w.Model.Hidden||!Here(w.Model)||Board.PrivateMode)continue;
     w.ShowActivated=false;w.Show();
     if(!w.Model.Pinned)SendBehindWindows(w);
     w.ShowActivated=true;
    }
-   if(!Board.DockHidden){Dock.Show();LowerRail();}
+   if(!Board.DockHidden&&!Board.PrivateMode){Dock.Show();LowerRail();}
    app.Deactivated+=(s,e)=>LowerRail();
    loading=false;
    CreateHub();
@@ -116,7 +117,11 @@ public static partial class Host {
    app.Exit+=(s,e)=>RemoveHotkey();
 
    #if !TEST
-   app.Dispatcher.BeginInvoke(new Action(()=>{OfferGuide();StartUpdates();}));
+   app.Dispatcher.BeginInvoke(new Action(()=>{if(!Board.PrivateMode){
+    if(Environment.GetCommandLineArgs().Contains("--tour"))StartShortGuide();
+    else if(Environment.GetCommandLineArgs().Contains("--show"))RestoreHub();
+    else OfferGuide();
+   }else RestoreHub();StartUpdates();}));
 #endif
    registration=ThreadPool.RegisterWaitForSingleObject(wake,(s,t)=>app.Dispatcher.BeginInvoke(new Action(RestoreHub)),null,Timeout.Infinite,false);
    clock=new DispatcherTimer{Interval=TimeSpan.FromSeconds(2)};clock.Tick+=(s,e)=>Tick();clock.Start();
@@ -172,12 +177,14 @@ public static partial class Host {
 #endif
  }
  public static void New(int color){
+  if(Board.PrivateMode){RestoreHub();return;}
   var count=Cards.Count(w=>!w.Model.Hidden);
   var r=Work(Dock.Left,Dock.Top,Dock.Width,Dock.Height);
   var model=new Card{Color=color,X=r.Left+r.Width/2-150+((count+1)%7-3)*26,Y=r.Top+r.Height/2-96+((count+1)%7-3)*25}.Line("");
   CreateNote(model,false);
  }
  static void CreateNote(Card model,bool land){
+  if(Board.ActiveSpace!="")model.Space=Board.ActiveSpace;
   model.Created=model.Modified=DateTime.UtcNow.Ticks;model.Draft=true;var n=new NoteWindow(model);Board.Notes.Add(model);Cards.Add(n);Touch(n);n.Reveal();
   if(land&&Motion)PaperVisual.Stick(n);
   if(!string.IsNullOrEmpty(pendingText)){var paste=pendingText;pendingText=null;n.Body.AppendText(paste);}n.Body.Focus();Changed();Flush();
@@ -195,6 +202,7 @@ public static partial class Host {
   foreach(var w in Cards.ToArray()){
    var c=w.Model;if(c.Due==0)continue;
    if(c.Due>DateTime.UtcNow.Ticks){if(dayChanged)w.RefreshAlarm();continue;}
+   if(Board.PrivateMode)continue;
    c.Due=NextDue(c,DateTime.UtcNow);w.RefreshAlarm();w.Refresh();Changed();Flush();
    NotifyDue(w);
   }
@@ -214,6 +222,7 @@ public static partial class Host {
   DrawDock();
  }
  public static void ShowDock(){
+  if(Board.PrivateMode){RestoreHub();return;}
   if(TeachingRail){Tour.Activate();return;}
   Dock.Opacity=1;Board.DockHidden=false;Dock.ShowActivated=true;Dock.Show();Dock.WindowState=WindowState.Normal;Dock.Topmost=IsRail(Board.DockStyle)&&Board.RailTopmost;Dock.Activate();Changed();
  }

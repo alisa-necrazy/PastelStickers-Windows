@@ -74,11 +74,12 @@ public static partial class Tests {
  static void KeyPress(UIElement win,Key key){
   win.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(win),0,key){RoutedEvent=Keyboard.PreviewKeyDownEvent});
  }
- static bool HasToolbar(NoteWindow n)=>n.Band.IsVisible&&n.Band.Opacity>0&&n.Dots.IsVisible!=SlimRail&&
+ static bool HasToolbar(NoteWindow n)=>n.Band.IsVisible&&n.Band.Opacity>0&&n.Dots.IsVisible&&
   new[]{n.NewBtn,n.Pin,n.More,n.CloseBtn}.All(b=>b.IsVisible&&b.Opacity>=.8&&b.IsHitTestVisible&&b.IsEnabled);
  public static void Run(){
   try{
    string stage=Environment.GetCommandLineArgs().Last();
+   if(stage=="fresh"||stage=="restored"){Fresh(stage);Quit();return;}
    if(stage=="placement"){CheckPlacement();Quit();return;}
    if(stage=="light"||stage=="again"){LightTests(stage);Quit();return;}
    if(stage=="try-guide"){
@@ -122,15 +123,15 @@ public static partial class Tests {
     Assert(!pos1.IntersectsWith(pos2)&&n.FormatBar.IsVisible,"resize and bell separate");
     Assert(n.Pin.Focusable&&n.CloseBtn.Focusable&&n.More.Focusable&&n.NewBtn.Focusable,"focusable title controls");
     var h=n.Model.H;var width=n.Model.W;
-    n.Fold();Snap(n,"folded");Assert(n.Height<=80&&n.Model.Folded&&n.Model.H==h,"fold keeps expanded bounds");
+    n.Fold();Snap(n,"folded");Assert(n.Height<=82&&n.Model.Folded&&n.Model.H==h,"fold keeps expanded bounds");
     n.Fold();n.UpdateLayout();Assert(n.Height==h+46&&n.Width==width+46,"unfold restores size");
     n.Model.Category="Работа";n.Body.AppendText("Проверить макеты");
-    Click(n.More);m=Host.CurrentMenu;Pick(m,"Прозрачность");m.Dismiss();
+    Click(n.More);m=Host.CurrentMenu;Pick(m,"Прозрачность");Pick(m,"10%");m.Dismiss();
     Assert(n.Model.Transparency==10,"opacity setting");
     Host.List();m=Host.CurrentMenu;Pick(m,"Фильтры");Pick(m,"Категории");Pick(m,"Работа");Snap(m,"category");
     Assert(m.Results.Children.Count==1&&m.Results.Children[0] is Button,"category filter");
     Pick(m,"Сбросить");Pick(m,"Настройки");Pick(m,"Оформление");Pick(m,"Тёмная тема");Snap(m,"dark-settings");
-    Pick(m,"Назад");Pick(m,"Эффекты");Pick(m,"Анимация");Pick(m,"Назад");Pick(m,"Назад");Snap(m,"dark-list");
+    Pick(m,"Назад");Pick(m,"Общие");Pick(m,"Анимация");Pick(m,"Назад");Pick(m,"Назад");Snap(m,"dark-list");
     Assert(Host.Dark&&Host.Board.ReduceMotion,"dark theme and reduced motion");m.Dismiss();
     var d=Cards[0];d.Reveal();d.Body.Focus();Snap(d,"dark");
     var marker=((InlineUIContainer)((Paragraph)d.Body.Document.Blocks.FirstBlock).Inlines.FirstInline).Child;
@@ -141,7 +142,7 @@ public static partial class Tests {
     var popup=Application.Current.Windows.OfType<Surface>().First(v=>v.Title=="Напоминание");Snap(popup,"reminder17");
     Assert(!popup.ShowActivated&&prev.Model.Hidden&&!prev.IsVisible&&prev.Model.Due>DateTime.UtcNow.AddHours(23).Ticks,"repeating alert does not unhide note");
     Pick(popup,"Через 10 минут");Assert(prev.Model.Hidden&&Math.Abs((new DateTime(prev.Model.Due)-DateTime.UtcNow).TotalMinutes-10)<.1,"snooze does not reveal note");
-    Host.List();m=Host.CurrentMenu;Pick(m,"Настройки");Pick(m,"Основные");Pick(m,"Открывать при напоминании");m.Dismiss();
+    Host.List();m=Host.CurrentMenu;Pick(m,"Настройки");Pick(m,"Напоминания");Pick(m,"Открывать при напоминании");m.Dismiss();
     prev.Model.Due=DateTime.UtcNow.AddSeconds(-5).Ticks;Tick();
     Assert(prev.IsVisible&&!prev.Model.Hidden,"opt-in reminder opens note");
     Pick(Application.Current.Windows.OfType<Surface>().First(v=>v.Title=="Напоминание"),"Через 10 минут");
@@ -190,7 +191,7 @@ public static partial class Tests {
     Assert(Cards.Select(n=>new WindowInteropHelper(n).Handle).Distinct().Count()==5&&Cards.All(n=>new WindowInteropHelper(n).Handle!=IntPtr.Zero),"five separate native window handles");
     for(int i=0;i<5;i++)Snap(Cards[i],"card"+i);
     Assert(Cards.All(HasToolbar),"all five toolbars visible on startup");
-    Assert(Cards.All(n=>n.Band.ActualHeight==30&&!n.Dots.IsVisible),"30 px colored headers without center dots");
+    Assert(Cards.All(n=>n.Band.ActualHeight==34&&n.Dots.IsVisible),"consistent 34 px headers with center grip");
     Assert(Cards.Any(n=>!n.IsActive&&!n.Sheet.IsMouseOver&&!n.Model.Pinned&&HasToolbar(n)&&!n.FormatBar.IsVisible),"inactive unpinned note shows only upper toolbar without hover");
     Snap(Host.Dock,"dock");
     Assert(Host.Board.DockStyle==Rail&&!Host.Dock.Topmost&&!Host.Board.RailTopmost&&Host.Board.PaperSound,"rail stays behind active windows");
@@ -236,7 +237,7 @@ public static partial class Tests {
     }
     File.WriteAllBytes(Path.Combine(Dir,"rustle.wav"),PaperSound.Wave());
     SwitchDock(ClassicRail);Snap(Host.Dock,"classic");Snap(w,"classic-header");
-    Assert(Host.Dock.Width==308+46&&w.Band.ActualHeight==36&&w.Dots.IsVisible,"original rail and toolbar available");
+    Assert(Host.Dock.Width==308+46&&w.Band.ActualHeight==34&&w.Dots.IsVisible,"original rail and toolbar available");
     for(int j=0;j<3;j++){
      SwitchDock(j);Snap(Host.Dock,"dock"+j);
      Assert(Host.Dock.Sheet.ActualWidth==PanelWidth(j),"dock width "+j);
@@ -284,13 +285,13 @@ public static partial class Tests {
     Assert(m.Results.Children.Count==5,"library with all five notes");
     m.Search.Text="ПОСУДУ короткого";Assert(m.Results.Children.Count==1&&(string)((Button)m.Results.Children[0]).Tag==w.Model.Id,"multi-word search across formatting");
     m.Search.Text="съемки";Assert(m.Results.Children.Count==1&&m.Results.Children[0] is Button,"search with ё");
-    m.Search.Text="нет такого";Assert(m.Results.Children[0] is TextBlock,"empty results");
+    m.Search.Text="нет такого";Assert(m.Results.Children[0] is StackPanel,"empty results");
     KeyPress(m,Key.Escape);Assert(m.Search.Text==""&&m.IsVisible,"escape clears search");
     m.Search.Text="текст";Pick(m,"Очистить поиск");Pick(m,"Фильтры");Pick(m,"Закреплённые");Assert(m.Results.Children.Count==2,"pin filter");
     Pick(m,"Все");Pick(m,"Миниатюры");Snap(m,"tiles");
     Pick(m,"Жёлтый");Assert(m.Results.Children.Count==1&&m.Results is WrapPanel,"color filter");
     Pick(m,"Список");Pick(m,"Настройки");Snap(m,"settings");
-    Pick(m,"Оформление");Pick(m,"Шрифт");Snap(m,"fonts");Pick(m,"Назад");Pick(m,"Назад");Pick(m,"Назад");Pick(m,"Видимость");Snap(m,"visibility");
+    Pick(m,"Оформление");Pick(m,"Шрифт");Snap(m,"fonts");Pick(m,"Назад");Pick(m,"Назад");Pick(m,"Назад");Pick(m,"Действия на столе");Snap(m,"visibility");
     Pick(m,"Назад");Pick(m,"Назад");m.UpdateLayout();Assert(Buttons(m).Count()==9,"back to quick menu");
     m.Dismiss();
     w.Activate();body.Focus();Snap(w,"editing");
@@ -298,8 +299,8 @@ public static partial class Tests {
     w.Width=390+2*Surface.Pad;w.UpdateLayout();
     Func<Button,Point> center=b=>b.TranslatePoint(new Point(b.ActualWidth/2,b.ActualHeight/2),w.Sheet);
     var icons=new[]{w.NewBtn,w.Pin,w.More,w.CloseBtn}.Select(center).ToArray();
-    Assert(icons.Zip(new[]{21,314,341,369},(p,x)=>Math.Abs(p.X-x)<=1&&Math.Abs(p.Y-19)<=1).All(ok=>ok),"reference toolbar spacing and button order");
-    Assert(w.Band.ActualHeight==36&&w.Band.ActualWidth==388&&w.Band.Opacity>0,"full width tinted toolbar");
+    Assert(icons.Zip(new[]{23,303,335,367},(p,x)=>Math.Abs(p.X-x)<=1&&Math.Abs(p.Y-19)<=1).All(ok=>ok),"reference toolbar spacing and button order");
+    Assert(w.Band.ActualHeight==34&&w.Band.ActualWidth==388&&w.Band.Opacity>0,"full width tinted toolbar");
     for(int c=0;c<5;c++){
      w.Model.Color=c;w.Paint();Snap(w,"header"+c);
      Assert(w.Band.Background!=null&&w.Band.Opacity>0,"toolbar color "+c);
@@ -384,7 +385,7 @@ public static partial class Tests {
     Host.List();var m=Host.CurrentMenu;
     Assert(m.Results is WrapPanel,"grid view retained after restart");
     Pick(m,"Список");Snap(m,"longlist");
-    Pick(m,"Настройки");Snap(m,"railsettings");Pick(m,"Эффекты");Pick(m,"Звук отрыва");
+    Pick(m,"Настройки");Snap(m,"railsettings");Pick(m,"Общие");Pick(m,"Звук отрыва");
     Assert(Host.Board.PaperSound,"sound from settings");Pick(m,"Звук отрыва");
     Pick(m,"Назад");Pick(m,"Рабочий стол");Pick(m,"Панель создания");Snap(m,"style-list");Pick(m,"Отрывные листки");
     Assert(Host.Board.DockStyle==ClassicRail,"switch to classic from settings");
@@ -392,15 +393,15 @@ public static partial class Tests {
     Assert(SlimRail&&Host.Board.Edge==2&&Math.Abs(Host.Board.EdgeOffset-.2)<.001,"restore slim rail without losing position");
     Pick(m,"Скрытые");Assert(m.Results.Children.Count==1,"hidden filter");
     Click((Button)m.Results.Children[0]);Assert(Cards[1].IsVisible&&Host.CurrentMenu==null&&Host.NoteMenu.Ordered().First()==Cards[1],"restore hidden note and update recents");
-    Host.OpenPanel(true);Pick(Host.CurrentMenu,"Видимость");Pick(Host.CurrentMenu,"Скрыть пустые");
+    Host.OpenPanel(true);Pick(Host.CurrentMenu,"На столе");Pick(Host.CurrentMenu,"Скрыть пустые");
     Assert(Cards.Count(n=>n.Model.Hidden)==2&&Cards.All(n=>!n.Model.Hidden||n.Model.Due==0),"hide two empty notes");
-    Host.OpenPanel(true);Pick(Host.CurrentMenu,"Видимость");Pick(Host.CurrentMenu,"Показать все");
+    Host.OpenPanel(true);Pick(Host.CurrentMenu,"На столе");Pick(Host.CurrentMenu,"Показать все");
     Assert(Cards.Where(n=>!Empty(n.Model)).All(n=>n.IsVisible&&!n.Model.Hidden)&&Cards.Count(n=>n.Model.Hidden)==2,"show all preserves hidden blanks");
     Host.List();m=Host.CurrentMenu;m.Search.Text="Новая заметка";m.UpdateLayout();m.FocusSearch();KeyPress(m,Key.Enter);
     Assert(Host.CurrentMenu==null&&Host.NoteMenu.Ordered().First()==Cards[5],"enter opens search result");
     var target=Cards[6];target.Reveal();target.UpdateLayout();
     Click(target.More);m=Host.CurrentMenu;Snap(m,"note-mixed");
-    Assert(m.Owner==target&&m.Sheet.ActualWidth==268&&Buttons(m).Count()==14,"compact note menu with five colors and nine commands");
+    Assert(m.Owner==target&&m.Sheet.ActualWidth==268&&Buttons(m).Count()==16,"compact note menu with five colors and eleven commands");
     Pick(m,"Оформление всех заметок");Pick(m,"Шрифт");Snap(m,"note-font");Pick(m,"Calibri");
     Assert(Host.Board.Typeface==1&&Host.CurrentMenu==m&&target.Heading.FontFamily.Source=="Calibri","choose font without nested window");
     Pick(m,"Размер текста");Snap(m,"note-size");Pick(m,"16");

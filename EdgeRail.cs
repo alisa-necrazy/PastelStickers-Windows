@@ -118,6 +118,9 @@ public static partial class Host {
    var tab=Tabs[i]=new Border{Child=face,Background=PaletteBook.Paint(Dots[i]),CornerRadius=new CornerRadius(0,6,6,0),
     Cursor=Cursors.Hand,RenderTransform=new TranslateTransform(-48,0)};
    AutomationProperties.SetName(tab,Names[i]+" стикер");
+   tab.ToolTip=Names[i]+" · Нажмите или потяните на рабочий стол";
+   ToolTipService.SetInitialShowDelay(tab,550);
+   tab.MouseEnter+=(s,e)=>{if(!TeachingRail)HintOnce(1,"Новый стикер","Нажмите или потяните язычок на рабочий стол.");};
    tab.MouseLeftButtonDown+=(s,e)=>StartPull(e,(Keyboard.Modifiers&ModifierKeys.Shift)!=0?-1:color);
    tab.MouseEnter+=(s,e)=>{if(pull==null)ExpandRail(color);};
    tab.MouseLeave+=(s,e)=>{if(pull==null&&rail.IsMouseOver)ExpandRail(-1);};
@@ -131,7 +134,7 @@ public static partial class Host {
   if(!SlimRail||slimHit==null)return;
   bool open=hot!=-2||TeachingRail;
   slimHit.Width=open?39:10;
-  var time=TimeSpan.FromMilliseconds(Motion?(open?135:170):0);
+  var time=TimeSpan.FromMilliseconds(Motion?(open?155:185):0);
   for(int i=0;i<PaletteBook.Count;i++){
    var tab=Tabs[i];if(tab==null)continue;
    var t=(TranslateTransform)tab.RenderTransform;

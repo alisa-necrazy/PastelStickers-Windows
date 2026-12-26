@@ -28,7 +28,7 @@ public static partial class Tests {
   Assert(run.TextDecorations.Count==2&&n.Body.Snapshot()[0].Last().Style==4,"task strike and underline coexist without permanent strike");
   Snap(n,"strike");KeyPress(box,Key.Space);Assert(run.TextDecorations.Count==1&&run.TextDecorations[0].Location==TextDecorationLocation.Underline,"uncheck restores original underline");
   n.Body.Focus();n.Body.Selection.Select(run.ContentStart,run.ContentEnd);Snap(n,"context");
-  Assert(n.FormatBar.Children[1].IsVisible,"selection formatting");
+  n.ShowSelection();Assert(n.SelectionBar.IsOpen,"floating selection formatting");
   n.ToggleTitle();Assert(!n.Heading.IsVisible,"hide title without deleting it");n.ToggleTitle();
   n.Heading.Text="Сохранено";n.BeforeEdit(true);var snapshot=c.History.First();n.Heading.Text="Изменено";
   n.Options();Pick(CurrentMenu,"Ещё");Snap(CurrentMenu,"more");Pick(CurrentMenu,"История изменений");Snap(CurrentMenu,"history");CurrentMenu.Dismiss();
@@ -50,7 +50,7 @@ public static partial class Tests {
   Pick(menu,"Графит · ночь");Assert(Host.Dark&&Host.Board.Palette.Set==10,"theme preset pairs night mode and graphite");
   Pick(menu,"Готовые темы");Pick(menu,"Шалфей · день");Assert(!Host.Dark&&Host.Board.Palette.Set==14,"day theme");
   Pick(menu,"Назад");Pick(menu,"Рабочий стол");Snap(menu,"desktop");Pick(menu,"Автоскрытие язычков");Assert(Host.Board.AutoHide,"toggle auto hide");
-  Pick(menu,"Автоскрытие язычков");Pick(menu,"Назад");Pick(menu,"Данные и приложение");Snap(menu,"data");menu.Dismiss();
+  Pick(menu,"Автоскрытие язычков");Pick(menu,"Назад");Pick(menu,"Данные и обновления");Snap(menu,"data");menu.Dismiss();
   New(0);var grow=Cards.Last();double h=grow.Height;
   grow.Body.AppendText(string.Join("\n",Enumerable.Repeat("Задача",12)));WaitForSlide();
   Assert(grow.Height>h,"auto grow on overflow");

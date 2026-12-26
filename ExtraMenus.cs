@@ -10,7 +10,7 @@ namespace Stickers {
 public static partial class Host {
  internal sealed partial class NoteMenu {
   internal void ThemeChanged(){
-   Foreground=Ink;Resources["Ink"]=Ink;Sheet.Background=B("#FCFDFF");Sheet.BorderBrush=B("#68FFFFFF");
+   Foreground=Ink;Resources["Ink"]=Ink;Sheet.Background=MenuPaper();Sheet.BorderBrush=B("#68FFFFFF");
    if(page==1)Library();else if(page==2)Settings();
   }
   void ToggleTheme(){Board.FollowSystem=false;ApplyTheme(!Dark);}

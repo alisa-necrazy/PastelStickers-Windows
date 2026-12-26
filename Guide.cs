@@ -14,10 +14,12 @@ namespace Stickers {
 public static partial class Host {
  internal static Guide Tour;
  internal static bool RestoringPanel;
- internal static void OfferGuide(){if(!Board.LightPracticeSeen)OpenGuide();}
- internal static void OpenGuide(){
+ internal static void OfferGuide(){if(!Board.LightPracticeSeen&&!Board.PrivateMode)StartShortGuide();}
+ internal static void StartShortGuide()=>StartPractice(true);
+ internal static void OpenGuide()=>StartPractice(false);
+ static void StartPractice(bool quick){
   if(Quitting)return;
-  if(Tour==null){CancelPull();Tour=new Guide();Tour.Start();}
+  if(Tour==null){CancelPull();Tour=new Guide{Quick=quick};Tour.Start();}
   else Tour.Activate();
  }
  // The sample is separate until Keep promotes it to a regular note.
@@ -36,7 +38,8 @@ public static partial class Host {
   int initial;
   bool pin,task,alarm,color;
   bool Single=>hadSingle||PaletteBook.Single;
-  int Total=>Single?6:7;
+  internal bool Quick;
+  int Total=>Quick?3:Single?6:7;
   internal void Start(){
    BorrowRail();
   }
@@ -122,7 +125,7 @@ public static partial class Host {
    pin|=n.Model.Pinned;
    task|=n.Model.Lines.Any(line=>line.Any(x=>x.Marker=="checked"||x.Marker=="box"));
    alarm|=n.Model.Due>0;color|=n.Model.Color!=initial;
-   int target=!written?1:!pin?2:!task?3:!alarm?4:(!color&&!Single)?8:5;
+   int target=!written?1:!pin?2:Quick?7:!task?3:!alarm?4:(!color&&!Single)?8:5;
    if(Step!=target){Step=target;Explain();}
   }
   internal void PauseFor(Window window){
@@ -139,7 +142,7 @@ public static partial class Host {
    bool done=Step==7||exitRequested;
    int index=Step==8?6:Step==5?Total:Step+1;
    var p=new StackPanel{Margin=new Thickness(13,10,13,10)};
-   var head=new DockPanel();var skip=Btn(Text("Пропустить обучение",12),"Пропустить обучение",()=>End(),136,25);
+   var head=new DockPanel();var skip=Btn(Text("Пропустить обучение",12),"Пропустить обучение",()=>{if(written){exitRequested=true;Explain();}else End();},136,25);
    skip.Foreground=B("#606D80");
    if(!done){DockPanel.SetDock(skip,System.Windows.Controls.Dock.Right);head.Children.Add(skip);}
    var title=Text(exitRequested?"Закончить обучение?":done?"Всё получилось!":"Шаг "+index+" из "+Total,14,true);
@@ -151,6 +154,7 @@ public static partial class Host {
     "Скройте листок крестиком. Затем мы его вернём через Alt + Tab.","",
     "Сохранить запись без напоминания? Можно нажать Ctrl + Enter.",
     "Откройте «…» и выберите другой цвет листка."};
+   if(Quick)tips[7]="Готово! Оставить запись на рабочем столе?";
    var msg=Text(exitRequested?"Оставить запись на рабочем столе или убрать пробный листок?":tips[Step],14);msg.TextWrapping=TextWrapping.Wrap;msg.LineHeight=19;msg.Margin=new Thickness(0,4,0,2);p.Children.Add(msg);
    if(done){
     var row=Row();row.Margin=new Thickness(0,8,0,0);
@@ -220,7 +224,7 @@ public static partial class Host {
   }
   internal void SaveOnExit(){
    if(written&&Sample!=null&&!ended){
-    var c=Sample.Model;c.Title="";c.Hidden=true;c.Due=c.RepeatAnchor=0;c.Repeat=0;c.Created=DateTime.UtcNow.Ticks;
+    var c=Sample.Model;if(Board.ActiveSpace!="")c.Space=Board.ActiveSpace;c.Title="";c.Hidden=true;c.Due=c.RepeatAnchor=0;c.Repeat=0;c.Created=DateTime.UtcNow.Ticks;
     Board.Notes.Add(c);Changed();written=false;
    }
   }

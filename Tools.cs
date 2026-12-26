@@ -47,6 +47,7 @@ public partial class NoteWindow {
  }
  internal void SetLock(){
   Heading.IsReadOnly=Body.IsReadOnly=Model.Locked;
+  if(SelectionBar!=null){SelectionBar.IsOpen=false;Suggest();}
   Body.IsDocumentEnabled=true;FormatBar.IsEnabled=!Model.Locked;
   titleArea.Visibility=Model.NoTitle||Model.Folded?Visibility.Collapsed:Visibility.Visible;
   Body.ToolTip=Model.Locked?"Запись защищена. Для редактирования откройте «…».":null;
@@ -86,9 +87,10 @@ public partial class NoteWindow {
   try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});}catch(Exception ex){Host.Warn(ex.Message);}
  }
  void ShowTools(){
-  bool expanded=manualTools||!Body.Selection.IsEmpty;
+  AdjustBell();bool expanded=manualTools;
   for(int i=1;i<=6;i++)FormatBar.Children[i].Visibility=expanded?Visibility.Visible:Visibility.Collapsed;
-  if(expanded&&Width-46<260)FormatBar.LayoutTransform=new ScaleTransform(.86,.86);else FormatBar.LayoutTransform=Transform.Identity;
+  double factor=expanded?Clamp((Width-46-58)/214,.8,1):1;
+  FormatBar.LayoutTransform=factor<1?new ScaleTransform(factor,factor):Transform.Identity;
   FormatBar.Children[0].Opacity=expanded?.6:1;
  }
  internal static BitmapImage Decode(string data){

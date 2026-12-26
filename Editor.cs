@@ -137,21 +137,24 @@ public class Editor:RichTextBox {
  }
  public void Toggle(string k){
   Focus();
-  var p=Selection.Start.Paragraph??CaretPosition.Paragraph;
-  if(p==null)return;
+  if(IsReadOnly)return;
+  bool single=Selection.IsEmpty;
+  var paragraphs=Document.Blocks.OfType<Paragraph>().Where(p=>single
+    ?p==(CaretPosition.Paragraph??Document.Blocks.FirstBlock as Paragraph)
+    :Selection.Start.CompareTo(p.ElementEnd)<0&&Selection.End.CompareTo(p.ContentStart.GetInsertionPosition(LogicalDirection.Forward)??p.ContentStart)>0).ToArray();
+  if(paragraphs.Length==0)return;
   BeginChange();
   try{
-   var last=Selection.End.Paragraph??p;
-   bool single=Selection.IsEmpty;
-   bool remove=Kind(p.Inlines.FirstInline)==k||(k=="box"&&Kind(p.Inlines.FirstInline)=="checked");
-   while(p!=null){
+   Func<Paragraph,bool> matches=line=>Kind(line.Inlines.FirstInline)==k||(k=="box"&&Kind(line.Inlines.FirstInline)=="checked");
+   bool remove=paragraphs.All(matches);
+   foreach(var p in paragraphs){
+    if(!remove&&matches(p))continue;
     if(Kind(p.Inlines.FirstInline)!=null)p.Inlines.Remove(p.Inlines.FirstInline);
     if(!remove){
      var m=Marker(k);p.Inlines.InsertBeforeOrAdd(m);
      if(single)CaretPosition=m.ElementEnd.GetInsertionPosition(LogicalDirection.Forward);
     }
     DoneStyle(p);
-    if(p==last)break;p=p.NextBlock as Paragraph;
    }
   }finally{EndChange();}
   Changed();

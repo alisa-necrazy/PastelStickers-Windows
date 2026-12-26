@@ -63,11 +63,11 @@ internal sealed class PaperVisual:Window {
   var scale=new ScaleTransform(1,1);var turn=new RotateTransform();
   n.Sheet.RenderTransformOrigin=new Point(.5,.12);
   n.Sheet.RenderTransform=new TransformGroup{Children={turn,scale}};
-  var duration=TimeSpan.FromMilliseconds(235);
-  var ease=new BackEase{Amplitude=.55,EasingMode=EasingMode.EaseOut};
-  scale.BeginAnimation(ScaleTransform.ScaleXProperty,new DoubleAnimation(1.035,1,duration){EasingFunction=ease});
-  scale.BeginAnimation(ScaleTransform.ScaleYProperty,new DoubleAnimation(1.046,1,duration){EasingFunction=ease});
-  turn.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(-1.6,0,duration){EasingFunction=ease});
+  var duration=TimeSpan.FromMilliseconds(190);
+  var ease=new BackEase{Amplitude=.28,EasingMode=EasingMode.EaseOut};
+  scale.BeginAnimation(ScaleTransform.ScaleXProperty,new DoubleAnimation(1.022,1,duration){EasingFunction=ease});
+  scale.BeginAnimation(ScaleTransform.ScaleYProperty,new DoubleAnimation(1.03,1,duration){EasingFunction=ease});
+  turn.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(-1.1,0,duration){EasingFunction=ease});
   var shadow=n.Sheet.Effect as DropShadowEffect;
   if(shadow!=null)shadow.BeginAnimation(DropShadowEffect.ShadowDepthProperty,new DoubleAnimation(14,6,duration){EasingFunction=ease});
  }

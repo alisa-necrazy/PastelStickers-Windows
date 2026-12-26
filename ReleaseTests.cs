@@ -120,7 +120,7 @@ public static partial class Tests {
   Click(Buttons(tip).First(v=>System.Windows.Automation.AutomationProperties.GetName(v)=="Пропустить обучение"));
   Assert(Tour==null&&Host.Board.DesktopPracticeSeen,"skip");
   Assert(ids.SequenceEqual(Cards.Select(n=>n.Model.Id)),"no sample notes added");
-  OpenPanel(true);var menu=CurrentMenu;Pick(menu,"Настройки");Snap(menu,"menu19");Pick(menu,"Данные и приложение");Pick(menu,"Обновления");Snap(menu,"updates");
+  OpenPanel(true);var menu=CurrentMenu;Pick(menu,"Настройки");Snap(menu,"menu19");Pick(menu,"Данные и обновления");Pick(menu,"Обновления");Snap(menu,"updates");
   Pick(menu,"Обновлять автоматически");Assert(Host.Board.UpdatesOff,"auto toggle");
   Pick(menu,"Назад");Pick(menu,"Как пользоваться");Assert(Tour!=null,"replay after skip");Tour.End();
  }

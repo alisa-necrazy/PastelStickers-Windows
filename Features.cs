@@ -13,9 +13,9 @@ using static Stickers.Ui;
 namespace Stickers {
 public static partial class Host {
  public static bool Dark=>Board?.Dark==true;
- public static bool Motion=>Board?.ReduceMotion!=true&&SystemParameters.ClientAreaAnimation;
+ public static bool Motion=>Board?.ReduceMotion!=true&&!SystemParameters.HighContrast&&SystemParameters.ClientAreaAnimation;
  internal static bool Empty(Card n)=>string.IsNullOrEmpty(n.Image)&&string.IsNullOrWhiteSpace(n.Title)&&n.Due==0&&
-  string.IsNullOrWhiteSpace(n.Category)&&!n.Pinned&&n.Lines.All(l=>l.All(p=>p.Marker==null&&string.IsNullOrWhiteSpace(p.Text)));
+  string.IsNullOrWhiteSpace(n.Category)&&!n.Pinned&&!n.Favorite&&n.Lines.All(l=>l.All(p=>p.Marker==null&&string.IsNullOrWhiteSpace(p.Text)));
  internal static void RemoveWindow(NoteWindow n){
   OnLeaving(n);Cards.Remove(n);Board.Notes.Remove(n.Model);
   if(reminders.TryGetValue(n.Model.Id,out var win))win.Close();
@@ -86,11 +86,12 @@ public static partial class Host {
  static void NotifyDue(NoteWindow w){
   var c=w.Model;
   if(reminders.TryGetValue(c.Id,out var old))old.Close();
-  bool temporary=Board.OpenOnReminder&&c.Hidden;
-  if(Board.OpenOnReminder)w.Reveal();
+  bool temporary=Board.OpenOnReminder&&Here(c)&&c.Hidden;
+  if(!Board.NoSound)System.Media.SystemSounds.Asterisk.Play();
+  if(Board.OpenOnReminder&&Here(c))w.Reveal();
   var msg=Toast("Напоминание",Label(c),"Открыть",()=>{if(Cards.Contains(w)){w.Reveal();if(c.Folded)w.Fold();}},
    "Через 10 минут",()=>{if(!Cards.Contains(w))return;
-    c.Due=DateTime.UtcNow.AddMinutes(10).Ticks;if(temporary&&w.IsVisible)w.Conceal();w.RefreshAlarm();w.Refresh();Changed();Flush();},0);
+    c.Due=DateTime.UtcNow.AddMinutes(10).Ticks;if(temporary&&w.IsVisible)w.Conceal(false);w.RefreshAlarm();w.Refresh();Changed();Flush();},0);
   reminders[c.Id]=msg;msg.Closed+=(s,e)=>reminders.Remove(c.Id);
  }
  static readonly Dictionary<Card,Point> oldPositions=new Dictionary<Card,Point>();
@@ -103,12 +104,21 @@ public static partial class Host {
   }
   var moves=new Dictionary<NoteWindow,Point>();
   var area=Work(Dock.Left,Dock.Top,Dock.Width,Dock.Height);
-  double left=area.Left+48,x=left,y=area.Top+48,row=0;
+  double left=area.Left+48;
+  var blocked=Cards.Where(n=>n.IsVisible&&n.Model.Pinned).Select(n=>new Rect(n.Left+23,n.Top+23,n.Width-46,n.Height-46)).ToList();
   foreach(var n in Cards.Where(w=>w.IsVisible&&!w.Model.Pinned&&w.WindowState==WindowState.Normal)){
    double width=n.Width-46,height=n.Height-46;
-   if(x+width>area.Right-44){x=left;y+=row+14;row=0;}
-   if(y+height>area.Bottom-44||x+width>area.Right-44){Toast("Не хватает места","Скройте часть заметок или уменьшите их размер.","Понятно",null,null,null,7);return;}
-   moves.Add(n,new Point(x,y));x+=width+14;row=Math.Max(row,height);
+   bool placed=false;
+   foreach(double y in blocked.Select(b=>b.Bottom+14).Append(area.Top+48).Where(v=>v>=area.Top+48&&v+height<=area.Bottom-44).Distinct().OrderBy(v=>v).ToArray()){
+    double x=left;
+    foreach(var b in blocked.Where(b=>b.Top<y+height+14&&b.Bottom+14>y).OrderBy(b=>b.Left)){
+     if(x+width+14<=b.Left)break;
+     x=Math.Max(x,b.Right+14);
+    }
+    if(x+width>area.Right-44)continue;
+    blocked.Add(new Rect(x,y,width,height));moves.Add(n,new Point(x,y));placed=true;break;
+   }
+   if(!placed){Toast("Не хватает места","Скройте часть заметок или уменьшите их размер.","Понятно",null,null,null,7);return;}
   }
   if(moves.Count==0)return;
   oldPositions.Clear();

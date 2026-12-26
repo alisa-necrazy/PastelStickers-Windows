@@ -21,6 +21,8 @@ public class Revision {
 }
 public class Card {
  public List<Revision> History=new List<Revision>();
+ public bool Favorite;
+ public string Space="Личное";
  public bool Locked,NoTitle,ManualHeight;
  public long Created,Modified;
  public string Image;
@@ -40,6 +42,10 @@ public class Card {
  }
 }
 public class Board {
+ public string ActiveSpace="";
+ public List<string> FavoriteColors=new List<string>();
+ public bool PrivateMode,NoHints,NoSmartDates,NoSound=true;
+ public int HintsSeen,DefaultDelay=60,DefaultRepeat;
  public bool LightPracticeSeen,FollowSystem,AutoHide,DisableSnap,DisableGrow;
  public int Sort;
  public double LibraryWidth=402,LibraryHeight=520;
@@ -65,6 +71,7 @@ public class Store {
   var b=Json().Deserialize<Board>(File.ReadAllText(file,Encoding.UTF8));
   if(b==null || b.Version!=1 || b.Notes==null || b.Selected<0 || b.Selected>=5 || b.Trash==null || b.Notes.Concat(b.Trash).Any(n=>n==null || n.Title==null || n.Color<0 || n.Color>4 || n.Lines==null || n.Lines.Any(l=>l==null || l.Any(p=>p==null || p.Text==null)) || n.Due<0 || n.Due>DateTime.MaxValue.Ticks || !(n.W>=200&&n.W<50000&&n.H>=100&&n.H<50000)))throw new InvalidDataException("Неверный формат заметок.");
   foreach(var n in b.Notes.Concat(b.Trash)){
+   n.Space=string.IsNullOrWhiteSpace(n.Space)?"Личное":n.Space.Trim();
    n.Category=n.Category??"";
    if(n.Id==null||!Guid.TryParse(n.Id,out _))n.Id=Guid.NewGuid().ToString("N");
    if(n.History==null)n.History=new List<Revision>();
@@ -75,6 +82,10 @@ public class Store {
    if(n.RepeatAnchor<0||n.RepeatAnchor>DateTime.MaxValue.Ticks)n.RepeatAnchor=0;
    if(n.Transparency<0||n.Transparency>40)n.Transparency=0;
   }
+  b.ActiveSpace=b.ActiveSpace??"";
+  b.FavoriteColors=(b.FavoriteColors??new List<string>()).Where(PaletteBook.Valid).Distinct().Take(8).ToList();
+  if(!new[]{15,30,60,120}.Contains(b.DefaultDelay))b.DefaultDelay=60;
+  if(b.DefaultRepeat<0||b.DefaultRepeat>3)b.DefaultRepeat=0;
   if(b.Sort<0||b.Sort>3)b.Sort=0;
   b.Palette=ColorChoice.Normalize(b.Palette);
   if(b.Typeface<0||b.Typeface>=Host.Families.Length)b.Typeface=0;

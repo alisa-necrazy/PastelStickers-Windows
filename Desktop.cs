@@ -20,7 +20,7 @@ public static partial class Host {
   var ticker=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(240)};
   int count=0;
   ticker.Tick+=(s,e)=>{
-   if(Quitting||Dock==null)return;
+   if(Quitting||Dock==null||Board.PrivateMode)return;
    if(++count>=16){count=0;if(Board.FollowSystem&&SystemDark()!=Dark)ApplyTheme(!Dark);}
    if(!Board.AutoHide||!SlimRail||TeachingRail||Board.DockHidden||pull!=null||!Dock.IsVisible)return;
    var pos=Mouse.GetPosition(Dock);
@@ -115,7 +115,7 @@ public partial class NoteWindow {
   }
   backFocus.Visibility=on?Visibility.Visible:Visibility.Collapsed;
   if(on){Dots.Visibility=foldedTitle.Visibility=Visibility.Collapsed;}
-  else{Dots.Visibility=Host.SlimRail||Model.Folded?Visibility.Collapsed:Visibility.Visible;foldedTitle.Visibility=Model.Folded?Visibility.Visible:Visibility.Collapsed;}
+  else{Dots.Visibility=Model.Folded?Visibility.Collapsed:Visibility.Visible;foldedTitle.Visibility=Model.Folded?Visibility.Visible:Visibility.Collapsed;}
  }
 }
 }
