@@ -14,11 +14,13 @@ namespace Stickers {
 public static partial class Host {
  public const int Rail=3,ClassicRail=4;
  internal static bool IsRail(int mode)=>mode==Rail||mode==ClassicRail;
- internal static bool SlimRail=>Board.DockStyle==Rail;
+ internal static bool TeachingRail=>Tour!=null&&Tour.NeedsRail;
+ internal static int PanelMode=>TeachingRail&&!IsRail(Board.DockStyle)?Rail:Board.DockStyle;
+ internal static bool SlimRail=>PanelMode==Rail;
  [System.Runtime.InteropServices.DllImport("user32.dll",SetLastError=true)]
  static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int width,int height,uint flags);
  internal static void LowerRail(){
-  if(Quitting||Dock==null||!IsRail(Board.DockStyle)||Board.RailTopmost||!Dock.IsVisible||pull!=null)return;
+  if(Quitting||TeachingRail||Dock==null||!IsRail(PanelMode)||Board.RailTopmost||!Dock.IsVisible||pull!=null)return;
   Dock.Topmost=false;
   SendBehindWindows(Dock);
  }
@@ -57,7 +59,7 @@ public static partial class Host {
  static void PositionRail(Rect area){
   bool vert=Board.Edge%2==0;
   double h=vert?Length:Depth,w=vert?Depth:Length;
-  Board.ScreenX=area.Left+area.Width/2;Board.ScreenY=area.Top+area.Height/2;
+  if(!TeachingRail){Board.ScreenX=area.Left+area.Width/2;Board.ScreenY=area.Top+area.Height/2;}
   double x=area.Left+(area.Width-w)*(vert?(Board.Edge==0?0:1):Board.EdgeOffset);
   double y=area.Top+(area.Height-h)*(vert?Board.EdgeOffset:(Board.Edge==1?0:1));
   Dock.Width=w+46;Dock.Height=h+46;Dock.Left=Math.Round(x)-Surface.Pad;Dock.Top=Math.Round(y)-Surface.Pad;
@@ -67,12 +69,12 @@ public static partial class Host {
  static void DrawRail(){
   slimHit=null;
   Array.Clear(Tabs,0,Tabs.Length);
-  Dock.Topmost=Board.RailTopmost;
+  Dock.Topmost=TeachingRail||Board.RailTopmost;
   Dock.Sheet.Background=null;Dock.Sheet.BorderThickness=new Thickness(0);
   var rail=railCanvas=new Canvas{Width=Depth,Height=Length,ClipToBounds=true};
   Dock.Root.Children.Add(rail);
   if(SlimRail){
-   DrawSlimRail(rail);PositionRail(Display);return;
+   DrawSlimRail(rail);PositionRail(Display);if(TeachingRail)ExpandRail(-1);return;
   }
   for(int c=0;c<PaletteBook.Count;c++){
    int color=c;
@@ -127,7 +129,7 @@ public static partial class Host {
  // -2 is the resting rail, -1 exposes the sheets between hover targets.
  internal static void ExpandRail(int hot){
   if(!SlimRail||slimHit==null)return;
-  bool open=hot!=-2;
+  bool open=hot!=-2||TeachingRail;
   slimHit.Width=open?39:10;
   var time=TimeSpan.FromMilliseconds(Motion?(open?135:170):0);
   for(int i=0;i<PaletteBook.Count;i++){
@@ -162,17 +164,21 @@ public static partial class Host {
   Dock.PreviewMouseLeftButtonUp+=(s,e)=>{if(pull!=null){e.Handled=true;FinishPull(ScreenPoint(e));}};
   Dock.LostMouseCapture+=(s,e)=>{if(pull!=null&&!Dock.IsMouseCaptured)CancelPull();};
   Dock.Deactivated+=(s,e)=>{if(pull!=null)CancelPull();};
-  Dock.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape&&pull!=null){e.Handled=true;CancelPull();}};
+  Dock.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape&&pull!=null){e.Handled=true;CancelPull();}
+   else if(TeachingRail&&e.Key==Key.Escape){e.Handled=true;Tour.End();}
+   else if(TeachingRail&&e.Key==Key.Enter){e.Handled=true;Tour.KeyboardAction();}};
   Dock.PreviewMouseRightButtonDown+=(s,e)=>{if(pull!=null){CancelPull();e.Handled=true;}};
  }
  static void StartPull(MouseButtonEventArgs e,int c){
-  if(e.ChangedButton!=MouseButton.Left||!IsRail(Board.DockStyle))return;
+  if(e.ChangedButton!=MouseButton.Left||!IsRail(PanelMode))return;
+  if(TeachingRail&&c<0){e.Handled=true;return;}
   e.Handled=true;CancelPull();Dock.Activate();Dock.Focus();
   var p=ScreenPoint(e);
   if(!Dock.CaptureMouse())return;
   BeginPull(p,c);
  }
  internal static void BeginPull(Point p,int c){
+  if(TeachingRail)Tour.HideHint();
   var a=Display;
   pull=new PullState{Color=c,Start=p,StartEdge=Board.Edge,Offset=Board.EdgeOffset,Area=a,
    Grab=Board.Edge%2==0?p.Y-Dock.Top-23:p.X-Dock.Left-23,Tab=c<0?null:Tabs[c]};
@@ -211,6 +217,7 @@ public static partial class Host {
   pull=null;
   if(Dock.IsMouseCaptured)Dock.ReleaseMouseCapture();
   d.Ghost?.Close();
+  if(TeachingRail)Tour.ResumeHint();
   if(d.Tab!=null)Slide(d.Tab,false);
   else if(SlimRail)ExpandRail(-2);
  }
@@ -222,6 +229,15 @@ public static partial class Host {
   Track(p);var d=pull;if(d==null)return;
   Release(d);
   if(d.Color<0){if(d.Moved){Changed();Flush();}else List();return;}
+  if(Tour!=null&&Tour.WaitingForReturn){RestoreHub();return;}
+  if(Tour!=null&&Tour.Step==0){
+   if(!d.Moved){Tour.ClickSheet(d.Color);return;}
+   if(d.Detached&&Inward(p,d)>=14){
+    var area=Work(p.X,p.Y,0,0);
+    if(area.Contains(p))Tour.Land(d.Color,Landing(p,area),true);
+   }
+   return;
+  }
   if(!d.Moved){Board.Selected=d.Color;New(d.Color);return;}
   if(!d.Detached||Inward(p,d)<14)return;
   var a=Work(p.X,p.Y,0,0);

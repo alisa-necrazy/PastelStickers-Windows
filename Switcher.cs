@@ -30,7 +30,7 @@ public static partial class Host {
  }
  internal static void RestoreHub(){
   if(Quitting)return;
-  if(Tour!=null){Tour.Activate();return;}
+  if(TeachingRail&&Tour.Step==0){Tour.Activate();return;}
   if(Hub.WindowState==WindowState.Minimized)Hub.WindowState=WindowState.Normal;
   Hub.Activate();Hub.FocusSearch();
  }

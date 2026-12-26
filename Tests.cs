@@ -78,9 +78,9 @@ public static partial class Tests {
   try{
    string stage=Environment.GetCommandLineArgs().Last();
    if(stage=="try-guide"){
-    OpenGuide();Tour.Title="Практика — тест 1.10";
+    OpenGuide();
     var timer=new DispatcherTimer{Interval=TimeSpan.FromMinutes(3)};
-    timer.Tick+=(s,e)=>Quit();timer.Start();Tour.Closed+=(s,e)=>Application.Current.Dispatcher.BeginInvoke(new Action(Quit));return;
+    timer.Tick+=(s,e)=>Quit();timer.Start();Tour.Finished+=(s,e)=>Application.Current.Dispatcher.BeginInvoke(new Action(Quit));return;
    }
    if(stage.StartsWith("tour")||stage=="update"){ReleaseTests(stage);Quit();return;}
    var w=Cards.Last();var body=w.Body;
@@ -89,7 +89,7 @@ public static partial class Tests {
     ColorTests(stage);Quit();return;
    }
    if(stage=="upgrade"){
-    Assert(File.Exists(Data.FileName+".before-1.10"),"upgrade creates snapshot");
+    Assert(File.Exists(Data.FileName+".before-1.11"),"upgrade creates snapshot");
     Assert(Host.Board.Trash.Count==0&&Cards.Count==8&&SlimRail,"load prior settings and all notes");
     Assert(Cards[4].Model.Lines.First().Last().Text.Contains("Запомнить")&&Cards[4].Model.Pinned,"old rich text and pin preserved");
     Assert(Cards[6].Model.Hidden&&!Cards[6].Model.Draft,"old hidden blank preserved");

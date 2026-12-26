@@ -48,6 +48,7 @@ public static partial class Host {
   return canvas;
  }
  public static void SwitchDock(int style){
+  if(TeachingRail)Tour.End();
   CancelPull();
   double width=PanelWidth(style),x=Dock.Left+Dock.Width/2-width/2,y=Dock.Top+Surface.Pad;
   if(IsRail(Board.DockStyle)){x=Board.DockX;y=Board.DockY;}
@@ -57,7 +58,7 @@ public static partial class Host {
   DrawDock();RememberDock();Changed();Flush();
  }
  public static void DrawDock(){
-  int mode=Board.DockStyle;
+  int mode=PanelMode;
   Dock.Root.Children.Clear();
   if(IsRail(mode)){DrawRail();return;}
   Dock.Topmost=false;

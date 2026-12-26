@@ -14,7 +14,7 @@ public static partial class Tests {
  static void ColorTests(string stage){
   var b=Host.Board;
   if(stage=="v17"){
-   Assert(File.Exists(Data.FileName+".before-1.10"),"snapshot before 1.9");
+   Assert(File.Exists(Data.FileName+".before-1.11"),"snapshot before 1.9");
    Assert(b.Palette.Mode==0&&b.Palette.Set==0&&Painted()&&PaletteBook.Count==5,"old file defaults to classic");
    Assert(Cards.Count==8&&b.Dark&&Cards.Any(w=>w.Model.Category=="Работа")&&Cards.Any(w=>w.Model.Pinned),"1.7 categories, theme and pins");
    return;

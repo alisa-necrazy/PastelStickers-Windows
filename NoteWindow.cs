@@ -26,7 +26,10 @@ public class NoteWindow:Surface {
  TextBlock ph;
  Border foot;
  bool editing;
- public NoteWindow(Card card){
+ internal readonly bool Training;
+ internal Surface TrainingAlarm;
+ public NoteWindow(Card card,bool training=false){
+  Training=training;
   Model=card;Title=card.Title.Length==0?"Стикер":card.Title;
   MinWidth=238+Pad*2;MinHeight=144+Pad*2;
   Put(card.X,card.Y,card.W,card.H);
@@ -108,6 +111,8 @@ public class NoteWindow:Surface {
   Heading.GotKeyboardFocus+=(s,e)=>{editing=true;Refresh();};Body.GotKeyboardFocus+=(s,e)=>{editing=true;Refresh();};
   LocationChanged+=(s,e)=>Remember();SizeChanged+=(s,e)=>{Remember();Refresh();};
   PreviewKeyDown+=(s,e)=>{
+   if(Training&&e.Key==Key.Escape){e.Handled=true;Host.Tour?.End();return;}
+   if(Training&&Keyboard.Modifiers.HasFlag(ModifierKeys.Control)&&e.Key!=Key.R&&e.Key!=Key.W&&e.Key!=Key.C){e.Handled=true;return;}
    if(e.Key==Key.Escape){Keyboard.ClearFocus();editing=false;Refresh();e.Handled=true;}
    if(e.Key==Key.Tab&&Body.IsKeyboardFocused&&Keyboard.Modifiers==ModifierKeys.None){
     var mark=Body.CaretPosition.Paragraph?.Inlines.FirstInline as System.Windows.Documents.InlineUIContainer;
@@ -125,7 +130,7 @@ public class NoteWindow:Surface {
    if(e.Key==Key.S){e.Handled=true;Host.Flush();}
    if(e.Key==Key.W){e.Handled=true;Conceal();}
   };
-  Closing+=(s,e)=>{if(!Host.Quitting&&!AllowClose){e.Cancel=true;if(Model.Draft&&Host.Empty(Model))Dispatcher.BeginInvoke(new Action(Conceal));else Conceal();}};
+  Closing+=(s,e)=>{if(!Host.Quitting&&!AllowClose){e.Cancel=true;if(Training||Model.Draft&&Host.Empty(Model))Dispatcher.BeginInvoke(new Action(Conceal));else Conceal();}};
   System.Windows.Automation.AutomationProperties.SetName(Heading,"Заголовок");
   System.Windows.Automation.AutomationProperties.SetName(Body,"Текст заметки");
   Body.LostKeyboardFocus+=(s,e)=>Dispatcher.BeginInvoke(new Action(Refresh));
@@ -138,6 +143,7 @@ public class NoteWindow:Surface {
   Sheet.BeginAnimation(OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.35,1,TimeSpan.FromMilliseconds(135)));
  }
  internal void Fold(){
+  if(Training)return;
   if(!Model.Folded){Remember();Keyboard.ClearFocus();}
   Model.Folded=!Model.Folded;Model.Draft=false;SetFolded();Host.Changed();Host.Flush();
  }
@@ -168,9 +174,9 @@ public class NoteWindow:Surface {
   if(foldedTitle!=null&&Body!=null){if(Model.Folded)SetFolded();else Refresh();}
   NewBtn.Opacity=More.Opacity=CloseBtn.Opacity=Host.SlimRail?.8:1;
  }
- void Edit(){if(!Host.Empty(Model))Model.Draft=false;if(Model.Example){Model.Example=false;RefreshAlarm();}Host.Touch(this);Host.Changed();}
+ void Edit(){if(Training){Host.Tour?.Observe(this);return;}if(!Host.Empty(Model))Model.Draft=false;if(Model.Example){Model.Example=false;RefreshAlarm();}Host.Touch(this);Host.Changed();}
  public void Remember(){
-  if(sizing||!IsLoaded||WindowState!=WindowState.Normal||!IsVisible)return;
+  if(Training||sizing||!IsLoaded||WindowState!=WindowState.Normal||!IsVisible)return;
   Model.X=Left+Pad;Model.Y=Top+Pad;Model.W=Width-2*Pad;if(!Model.Folded)Model.H=Height-2*Pad;
   Host.Changed();
  }
@@ -207,8 +213,8 @@ public class NoteWindow:Surface {
  }
  public void Refresh(){
   if(Model.Folded)return;
-  bool edit=editing&&IsActive&&(Body.IsKeyboardFocusWithin||foot.IsKeyboardFocusWithin);
-  MinHeight=Pad*2+(Alert.Visibility==Visibility.Visible?187:144)+(Model.Code?16:0)+(Host.Board.TextSize>16?14:0);
+  bool edit=Training||editing&&IsActive&&(Body.IsKeyboardFocusWithin||foot.IsKeyboardFocusWithin);
+  MinHeight=Training?Pad*2+290:Pad*2+(Alert.Visibility==Visibility.Visible?187:144)+(Model.Code?16:0)+(Host.Board.TextSize>16?14:0);
   if(Height<MinHeight)Put(Left+Pad,Top+Pad,Width-2*Pad,MinHeight-2*Pad);
   foot.Visibility=edit?Visibility.Visible:Visibility.Collapsed;
   // Reserve space for the first body line, the reminder and the formatting controls.
@@ -223,7 +229,7 @@ public class NoteWindow:Surface {
   if(Model.Color==color)return;
   Model.Color=color;Paint();Edit();Refresh();Host.Flush();
  }
- public void Conceal(){if(Model.Draft&&Host.Empty(Model)){Host.RemoveWindow(this);return;}Model.Hidden=true;Host.Changed();Hide();Host.Flush();}
+ public void Conceal(){if(Training){if(Host.Tour?.Sample==this)Host.Tour.Conceal();return;}if(Model.Draft&&Host.Empty(Model)){Host.RemoveWindow(this);return;}Model.Hidden=true;Host.Changed();Hide();Host.Flush();}
  public void Reveal(){
   Model.Hidden=false;
   if(!IsVisible)Show();
@@ -242,6 +248,7 @@ public class NoteWindow:Surface {
   var panel=Row();panel.Margin=new Thickness(11,0,11,0);panel.Children.Add(Icon("Bell",16));panel.Children.Add(Text("  "+label,13,true));Alert.Content=panel;
  }
  public void Alarm(){
+  if(TrainingAlarm!=null){TrainingAlarm.Activate();return;}
   var win=new Surface{Owner=this,Title="Напоминание",Topmost=true};
   win.Put(Left+Pad,Top+Pad,338,277);
   var p=new StackPanel{Margin=new Thickness(19,14,19,12)};
@@ -284,7 +291,8 @@ public class NoteWindow:Surface {
   buttons.Children.Add(Btn(Text("Отмена",15),"Отмена",win.Close,90));
   if(Model.Due>0)buttons.Children.Add(Btn(Text("Убрать",15),"Снять напоминание",()=>save(0),88));
   win.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape)win.Close();};
-  win.Loaded+=(s,e)=>{time.Focus();time.SelectAll();};win.Closed+=(s,e)=>pop.IsOpen=false;win.ShowDialog();
+  win.Loaded+=(s,e)=>{time.Focus();time.SelectAll();};win.Closed+=(s,e)=>{pop.IsOpen=false;TrainingAlarm=null;};
+  if(Training){TrainingAlarm=win;win.Show();}else win.ShowDialog();
  }
 }
 }

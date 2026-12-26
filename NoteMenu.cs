@@ -166,16 +166,17 @@ public static partial class Host {
    return "Пустая заметка № "+(Board.Notes.IndexOf(c)+1);
   }
   void Go(NoteWindow n){
+   if(n.Training){Leave(()=>Tour?.ReturnSample());return;}
    if(!Cards.Contains(n)){Library();return;}
    Leave(()=>{n.Reveal();if(n.Model.Folded)n.Fold();Touch(n);Flush();});
   }
   void NewNote()=>Leave(()=>New(Board.Selected));
   static Border ThinLine()=>new Border{Height=1,Background=B("#E1E7EF"),Margin=new Thickness(14,4,14,4)};
   void NoteOptions(){
-   Layout(NotePage,268,321);
+   Layout(NotePage,268,note.Training?64:321);
    var p=new StackPanel{Margin=new Thickness(0,7,0,7)};
    var palette=Row();palette.HorizontalAlignment=HorizontalAlignment.Center;
-   if(PaletteBook.Single)palette.Children.Add(SingleEntry());
+   if(PaletteBook.Single&&!note.Training)palette.Children.Add(SingleEntry());
    else for(int i=0;i<5;i++){
     int c=i;
     var swatch=Dot(Dots[c],23);
@@ -183,7 +184,9 @@ public static partial class Host {
     var button=ButtonFor(swatch,Names[c],()=>Leave(()=>note.Recolor(c)),44,36);
     button.Foreground=PaletteBook.Paint(Inks[c]);button.ToolTip=Names[c];palette.Children.Add(button);
    }
-   p.Children.Add(palette);p.Children.Add(ThinLine());
+   p.Children.Add(palette);
+   if(note.Training){Root.Children.Add(p);return;}
+   p.Children.Add(ThinLine());
    p.Children.Add(ActionRow("Оформление всех заметок",Design,"Type",Arrow()));
    p.Children.Add(ActionRow(note.Model.Folded?"Развернуть":"Свернуть",()=>Leave(note.Fold),"PanelsTopLeft"));
    p.Children.Add(ActionRow("Категория",()=>Categories(true),"Folder",Arrow()));
@@ -280,7 +283,9 @@ public static partial class Host {
   internal void Populate(){
    Results.Children.Clear();
    var words=Normalize(query).Split(new[]{' ','\r','\n','\t'},StringSplitOptions.RemoveEmptyEntries);
-   foreach(var n in Ordered()){
+   var ordered=Ordered();
+   if(Tour!=null&&Tour.WaitingForReturn)ordered=new[]{Tour.Sample}.Concat(ordered);
+   foreach(var n in ordered){
     var c=n.Model;
     if((!(shell&&filter==0)&&(filter==3)!=Empty(c))||(category!=null&&!string.Equals(c.Category,category,StringComparison.OrdinalIgnoreCase)))continue;
     if((filter==1&&!c.Pinned)||(filter==2&&!c.Hidden)||(color>=0&&color!=c.Color))continue;
@@ -311,6 +316,7 @@ public static partial class Host {
      Side(r,Place(new Border{Width=5,Height=35,CornerRadius=new CornerRadius(3),Background=PaletteBook.Paint(Dots[c.Color]),VerticalAlignment=VerticalAlignment.Center},0,0,12));
      r.Children.Add(stack);entry=ButtonFor(r,title,()=>Go(n),356,59);
     }
+    if(n.Training){entry.Background=Pale;entry.ToolTip="Нажмите, чтобы вернуть учебный листок";}
     entry.Tag=c.Id;entry.HorizontalAlignment=Board.GridView?HorizontalAlignment.Center:HorizontalAlignment.Left;
     Results.Children.Add(entry);
    }

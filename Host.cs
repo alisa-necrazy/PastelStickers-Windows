@@ -71,7 +71,7 @@ public static partial class Host {
     Board=new Board{CompactLayout=true};Board.Notes.Add(new Card{X=SystemParameters.WorkArea.Left+85,Y=SystemParameters.WorkArea.Top+80,Draft=true}.Line(""));
 #endif
     Data.Save(Board);
-   }else if(!File.Exists(Data.FileName+".before-1.10"))File.Copy(Data.FileName,Data.FileName+".before-1.10");
+   }else if(!File.Exists(Data.FileName+".before-1.11"))File.Copy(Data.FileName,Data.FileName+".before-1.11");
    if(!Board.CompactLayout&&UpgradeLayout(Board)){
 
     string previous=Data.FileName+".before-1.1";
@@ -112,7 +112,7 @@ public static partial class Host {
    CreateHub();
    SetupHotkey();
    app.Exit+=(s,e)=>RemoveHotkey();
-   if(!Board.HideTips&&SlimRail&&!Board.DockHidden)Dock.Sheet.ToolTip="Потяните листок. Shift + перетаскивание двигает колонку. Правая кнопка открывает меню.";
+
    #if !TEST
    app.Dispatcher.BeginInvoke(new Action(()=>{OfferGuide();StartUpdates();}));
 #endif
@@ -136,7 +136,7 @@ public static partial class Host {
   app.Dispatcher.BeginInvoke(new Action(()=>{
    CancelPull();
    foreach(var w in Cards)w.Put(w.Left+Surface.Pad,w.Top+Surface.Pad,w.Width-46,w.Height-46);
-   if(IsRail(Board.DockStyle))DrawDock();else Dock.Put(Board.DockX,Board.DockY,PanelWidth(Board.DockStyle),48);
+   if(IsRail(PanelMode))DrawDock();else Dock.Put(Board.DockX,Board.DockY,PanelWidth(Board.DockStyle),48);
   }));
  }
  public static Board Examples(){
@@ -185,7 +185,7 @@ public static partial class Host {
  }
   public static void Quit(){
   Flush();if(dirty){Warn("Остались несохранённые изменения. Проверьте доступ к папке с заметками.");return;}
-  CancelPull();Quitting=true;clock.Stop();SystemEvents.DisplaySettingsChanged-=DisplayChanged;app.Shutdown();
+  Tour?.End(false);CancelPull();Quitting=true;clock.Stop();SystemEvents.DisplaySettingsChanged-=DisplayChanged;app.Shutdown();
  }
  static DateTime lastDate=DateTime.Today;
  public static void Tick(){
@@ -198,13 +198,13 @@ public static partial class Host {
   }
  }
   static void RememberDock(){
-  if(IsRail(Board.DockStyle)||!Dock.IsVisible||Dock.WindowState!=WindowState.Normal)return;
+  if(RestoringPanel||IsRail(PanelMode)||!Dock.IsVisible||Dock.WindowState!=WindowState.Normal)return;
   Board.DockX=Dock.Left+Surface.Pad;Board.DockY=Dock.Top+Surface.Pad;Changed();
  }
  static void CreateDock(){
   Dock=new Surface{Title="Стикеры",ShowInTaskbar=false,ShowActivated=false};
   Dock.Put(Board.DockX,Board.DockY,PanelWidth(Board.DockStyle),48);
-  Dock.Sheet.MouseLeftButtonDown+=(s,e)=>{if(!IsRail(Board.DockStyle))Dock.MoveByMouse(s,e);};
+  Dock.Sheet.MouseLeftButtonDown+=(s,e)=>{if(!IsRail(PanelMode))Dock.MoveByMouse(s,e);};
   ConnectPull();
   Dock.LocationChanged+=(s,e)=>RememberDock();
   Dock.Closing+=(s,e)=>{if(!Quitting){e.Cancel=true;HideDock();}};
@@ -212,9 +212,10 @@ public static partial class Host {
   DrawDock();
  }
  public static void ShowDock(){
+  if(TeachingRail){Tour.Activate();return;}
   Board.DockHidden=false;Dock.ShowActivated=true;Dock.Show();Dock.WindowState=WindowState.Normal;Dock.Topmost=IsRail(Board.DockStyle)&&Board.RailTopmost;Dock.Activate();Changed();
  }
- static void HideDock(){CancelPull();Board.DockHidden=true;Dock.Hide();Changed();Flush();}
+ static void HideDock(){if(TeachingRail)Tour.End();CancelPull();Board.DockHidden=true;Dock.Hide();Changed();Flush();}
  static string Label(Card c){
   var label=string.IsNullOrWhiteSpace(c.Title)?string.Join(" ",c.Lines.SelectMany(l=>l).Select(p=>p.Text)).Trim():c.Title;
   if(string.IsNullOrWhiteSpace(label))return "Без названия";
