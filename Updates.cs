@@ -22,6 +22,7 @@ internal static class Updates {
    (u.Host=="github.com"||u.Host=="release-assets.githubusercontent.com"||u.Host=="objects.githubusercontent.com"||u.Host=="github-releases.githubusercontent.com");
  }
  static byte[] Get(string path,int limit,CancellationToken cancel){
+  ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
   var u=new Uri(Releases+path);
   for(int hop=0;hop<5;hop++){
    cancel.ThrowIfCancellationRequested();

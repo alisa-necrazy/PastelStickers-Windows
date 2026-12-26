@@ -16,7 +16,7 @@ public static partial class Tests {
    var version=Updates.Verify(text,out var hash);
    Assert(version==Updates.Running&&hash.Length==64,"signed manifest matches current build");
    Assert(Updates.Allowed(new Uri(Updates.Releases))&&!Updates.Allowed(new Uri("http://github.com"))&&!Updates.Allowed(new Uri("https://github.com.example.com"))&&!Updates.Allowed(new Uri("https://x@github.com")),"restrict redirect destinations and protocol");
-   foreach(string fake in new[]{text.Replace("1.9.0","9.9.0"),text.Replace(hash,new string('0',64)),text+"x","",text.Replace("Windows","Mac")}){
+   foreach(string fake in new[]{text.Replace("1.9.1","9.9.0"),text.Replace(hash,new string('0',64)),text+"x","",text.Replace("Windows","Mac")}){
     bool rejected=false;try{Updates.Verify(fake,out _);}catch{rejected=true;}
     Assert(rejected,"reject invalid manifest");
    }

@@ -1,4 +1,4 @@
-﻿PastelStickers 1.9.0
+﻿PastelStickers 1.9.1
 Стикеры для Windows 10 и 11
 
 ПЕРВЫЙ ЗАПУСК
