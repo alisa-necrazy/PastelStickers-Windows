@@ -59,7 +59,7 @@ public static partial class Host {
     toggle("Подсказки",()=>{Board.NoHints=!Board.NoHints;Board.HintsSeen=0;},!Board.NoHints);
     row("Быстрый старт · 3 шага",()=>Leave(StartShortGuide),"SquareCheckBig");
     toggle("Создать по Ctrl + Alt + N",()=>{Board.HotkeyOff=!Board.HotkeyOff;SetupHotkey();},!Board.HotkeyOff);
-    toggle("Запуск при входе в Windows",ToggleStartup,Startup());
+    toggle(StartupLabel,ToggleStartup,Startup());
     p.Children.Add(Place(Wrapped("Ctrl + Shift + F открывает поиск из заметки."),20,8,16));
    }else{
     row("Экспорт заметок",()=>Transfer(true),"Copy");row("Импорт заметок",()=>Transfer(false),"Folder");

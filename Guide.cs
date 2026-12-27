@@ -78,6 +78,12 @@ public static partial class Host {
    DockPanel.SetDock(counter,System.Windows.Controls.Dock.Right);head.Children.Add(counter);head.Children.Add(heading);p.Children.Add(head);
    var hint=Text(WaitingForReturn?"Откройте «Все заметки» и нажмите на «Пробный стикер». Можно через Alt + Tab.":"Потяните цветной язычок от края экрана и отпустите на рабочем столе.",14);
    hint.TextWrapping=TextWrapping.Wrap;hint.LineHeight=19;hint.Margin=new Thickness(0,5,0,9);p.Children.Add(hint);
+   if(Quick&&!WaitingForReturn&&!Board.LightPracticeSeen){
+    var launch=new CheckBox{Content=StartupLabel,IsChecked=Startup(),FontSize=13,
+     Foreground=B("#27384B"),Margin=new Thickness(2,2,0,10),VerticalContentAlignment=VerticalAlignment.Center};
+    launch.Click+=(s,e)=>{startupOffer?.Close();SetStartup(launch.IsChecked==true);launch.IsChecked=Startup();};
+    p.Children.Add(launch);
+   }
    var actions=Row();
    var skip=Btn(Text("Пропустить обучение",13),"Пропустить обучение",()=>End(),148,30);
    skip.Foreground=B("#606D80");actions.Children.Add(skip);

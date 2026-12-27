@@ -29,20 +29,6 @@ public static partial class Host {
  static RegisteredWaitHandle registration;
  static Mutex mutex;
  static string exe=>System.Reflection.Assembly.GetExecutingAssembly().Location;
- const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
- const string Entry="PastelStickers";
- static bool Startup(){
-  using(var k=Registry.CurrentUser.OpenSubKey(RunKey))return string.Equals(k?.GetValue(Entry) as string,"\""+exe+"\"",StringComparison.OrdinalIgnoreCase);
- }
- static void ToggleStartup(){
-  try{
-   bool was=Startup();
-   using(var k=Registry.CurrentUser.CreateSubKey(RunKey)){
-    if(was)k.DeleteValue(Entry,false);else k.SetValue(Entry,"\""+exe+"\"");
-   }
-   if(Startup()==was)Warn("Не удалось изменить настройку автозапуска.");
-  }catch(Exception ex){Warn(ex.Message);}
- }
  [STAThread] public static void Main(){
   try{
    var id=System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
@@ -64,7 +50,8 @@ public static partial class Host {
    Data=new Store(dir);
    bool recovered;
    Board=Data.Load(out recovered);
-   if(Board==null){
+   bool freshProfile=Board==null;
+   if(freshProfile){
 #if TEST
     Board=Examples();
 #else
@@ -117,7 +104,9 @@ public static partial class Host {
    app.Exit+=(s,e)=>RemoveHotkey();
 
    #if !TEST
-   app.Dispatcher.BeginInvoke(new Action(()=>{if(!Board.PrivateMode){
+   app.Dispatcher.BeginInvoke(new Action(()=>{
+    HandleStartup(freshProfile);
+    if(!Board.PrivateMode){
     if(Environment.GetCommandLineArgs().Contains("--tour"))StartShortGuide();
     else if(Environment.GetCommandLineArgs().Contains("--show"))RestoreHub();
     else OfferGuide();
@@ -128,6 +117,7 @@ public static partial class Host {
    if(recovered)Warn("Заметки восстановлены из резервной копии. Предыдущий файл сохранён отдельно.");
    SystemEvents.DisplaySettingsChanged+=DisplayChanged;
 #if TEST
+   if(Environment.GetCommandLineArgs().Last()=="startup-new")HandleStartup(freshProfile);
    app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(Tests.Run));
 #endif
    app.Run();

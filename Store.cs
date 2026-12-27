@@ -42,6 +42,7 @@ public class Card {
  }
 }
 public class Board {
+ public bool StartupHandled;
  public string ActiveSpace="";
  public List<string> FavoriteColors=new List<string>();
  public bool PrivateMode,NoHints,NoSmartDates,NoSound=true;

@@ -1,12 +1,18 @@
-[![PastelStickers · Скачать стикеры для Windows](Cover.png)](https://github.com/alisa-necrazy/PastelStickers-Windows/releases/download/v1.13.0/PastelStickers-1.13.0-Windows.zip)
+[![PastelStickers · Скачать стикеры для Windows](Cover.png)](https://github.com/alisa-necrazy/PastelStickers-Windows/releases/download/v1.13.1/PastelStickers-1.13.1-Windows.zip)
 
-# PastelStickers 1.13.0 · Простота
+# PastelStickers 1.13.1 · Простота
 
 Потяните цветной язычок от края экрана, отпустите листок в удобном месте и начинайте печатать. После перезагрузки заметки вернутся на свои места, а в **Alt + Tab** для них останется одно окно.
 
-**[Скачать для Windows 10 и 11](https://github.com/alisa-necrazy/PastelStickers-Windows/releases/download/v1.13.0/PastelStickers-1.13.0-Windows.zip)** · [Что изменилось](CHANGELOG.md) · [Инструкция](Инструкция.txt) · [Все выпуски](https://github.com/alisa-necrazy/PastelStickers-Windows/releases)
+**[Скачать для Windows 10 и 11](https://github.com/alisa-necrazy/PastelStickers-Windows/releases/download/v1.13.1/PastelStickers-1.13.1-Windows.zip)** · [Что изменилось](CHANGELOG.md) · [Инструкция](Инструкция.txt) · [Все выпуски](https://github.com/alisa-necrazy/PastelStickers-Windows/releases)
 
 Распакуйте архив в постоянную папку и запустите **Стикеры.exe**. Нужен .NET Framework 4.8. Регистрация не требуется.
+
+## Автозапуск
+
+При первом запуске на новом профиле «Стикеры» включают запуск при входе в Windows для текущего пользователя. Галочку можно снять сразу на первом шаге обучения или позже в **Настройки → Общие → Запуск при входе в Windows**.
+
+При обновлении с предыдущей версии уже включённый автозапуск сохраняется. Если он выключен, программа один раз предложит его включить. Крестик и «Нет, спасибо» оставляют его выключенным. В режиме приватности вопрос появится после выхода из этого режима.
 
 ## Первый стикер за три шага
 

@@ -9,6 +9,57 @@ using System.Windows.Automation;
 using static Stickers.Host;
 namespace Stickers {
 public static partial class Tests {
+ static void StartupTests(string stage){
+  Func<Surface> offer=()=>Application.Current.Windows.OfType<Surface>().SingleOrDefault(w=>w.Title==StartupQuestion);
+  Action reset=()=>{Host.Board.StartupHandled=false;File.Delete(TestRunFile);};
+  Action toggle=()=>{
+   Host.List();var menu=CurrentMenu;
+   Pick(menu,"Настройки");Pick(menu,"Общие");Pick(menu,StartupLabel);
+   menu.Dismiss();
+  };
+  if(stage=="startup-new"){
+   Assert(Startup()&&Host.Board.StartupHandled&&offer()==null,"fresh profile enables startup without an upgrade prompt");
+   Assert(File.ReadAllText(TestRunFile)=="\""+System.Reflection.Assembly.GetExecutingAssembly().Location+"\"","quoted executable path");
+   OfferGuide();WaitForSlide();
+   var panel=(StackPanel)Tour.Tip.Child;
+   var box=panel.Children.OfType<CheckBox>().Single();
+   Assert(box.IsChecked==true&&box.ActualWidth>0,"visible first run opt-out");
+   box.IsChecked=false;box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+   Assert(!Startup()&&box.IsChecked==false,"first run opt-out");
+   Tour.End();return;
+  }
+  if(stage=="startup-off"||stage=="startup-declined"){
+   HandleStartup(false);
+   Assert(Host.Board.StartupHandled&&offer()==null&&!Startup(),"no repeat after opt-out or decline");
+   toggle();Assert(Startup(),"settings enable");toggle();Assert(!Startup(),"settings disable");return;
+  }
+  if(stage=="startup-on"){
+   Assert(Startup(),"accepted setting persisted across restart");
+   Host.Board.StartupHandled=false;HandleStartup(false);
+   Assert(offer()==null&&Startup(),"already enabled users never asked");
+   File.Delete(TestRunFile);HandleStartup(false);
+   Assert(offer()==null&&!Startup(),"external removal respected");return;
+  }
+  reset();
+  if(stage=="startup-failure"){
+   DenyStartup=true;HandleStartup(true);
+   Assert(!Startup()&&Host.Board.StartupHandled,"write failure does not block launch");
+   Assert(Application.Current.Windows.OfType<Surface>().Any(w=>w.Title=="Автозапуск"),"failure has a visible explanation");
+   DenyStartup=false;toggle();Assert(Startup(),"retry in settings");return;
+  }
+  if(stage=="startup-private"){
+   Private(true);HandleStartup(false);
+   Assert(offer()==null&&!Host.Board.StartupHandled,"defer until private mode ends");
+   Private(false);
+  }else HandleStartup(false);
+  var prompt=offer();
+  Assert(prompt!=null&&!Startup(),"upgrade asks before enabling");
+  if(stage=="startup-prompt"){WaitForSlide();Snap(prompt,"startup-offer");}
+  bool accept=stage=="startup-accept";
+  Pick(prompt,accept?"Включить":stage=="startup-prompt"?"Нет, спасибо":"Закрыть");
+  HandleStartup(false);
+  Assert(offer()==null&&Startup()==accept,"prompt consumed once and choice respected");
+ }
  static void Fresh(string stage){
   if(stage=="restored"){
    Assert(Host.Board.PrivateMode&&!Host.Dock.IsVisible&&Cards.All(n=>!n.IsVisible),"private startup hides even pinned notes");
@@ -20,7 +71,7 @@ public static partial class Tests {
    Assert(Host.Board.DefaultDelay==30&&Host.Board.DefaultRepeat==1,"reminder defaults persisted");
    Assert(Cards.Last().Body!=null&&Cards.Last().Model.Title=="План дня","template persisted");return;
   }
-  Assert(Updates.Running.ToString(3)=="1.13.0","build version");
+  Assert(Updates.Running.ToString(3)=="1.13.1","build version");
   var now=new DateTime(2026,12,31,13,30,0);
   Assert(NoteWindow.ParseTime("ЗАВТРА в 15:00",now)==new DateTime(2027,1,1,15,0,0),"Russian date year rollover");
   Assert(NoteWindow.ParseTime("позвонить послезавтра 09.30",now)==new DateTime(2027,1,2,9,30,0),"day after tomorrow");

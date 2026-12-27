@@ -48,7 +48,7 @@ public static partial class Host {
   if(enabled)Toast("Режим приватности","Для возврата откройте «Стикеры» через Alt + Tab.","Вернуть",()=>Private(false),null,null,5);
   else{
    foreach(var w in Cards.Where(n=>privateDue.Contains(n.Model.Id)).ToList())NotifyDue(w);
-   privateDue.Clear();Tick();RestoreHub();
+   privateDue.Clear();Tick();RestoreHub();HandleStartup(false);
   }
  }
  internal static void FromTemplate(int index){

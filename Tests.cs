@@ -79,6 +79,7 @@ public static partial class Tests {
  public static void Run(){
   try{
    string stage=Environment.GetCommandLineArgs().Last();
+   if(stage.StartsWith("startup-")){StartupTests(stage);Quit();return;}
    if(stage=="fresh"||stage=="restored"){Fresh(stage);Quit();return;}
    if(stage=="placement"){CheckPlacement();Quit();return;}
    if(stage=="light"||stage=="again"){LightTests(stage);Quit();return;}
