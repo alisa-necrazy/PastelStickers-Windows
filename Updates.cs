@@ -81,21 +81,90 @@ internal static class Updates {
    File.Replace(tmp,path,path+".previous",true);created=false;return true;
   }finally{if(created&&File.Exists(tmp))File.Delete(tmp);}
  }
- internal static Version Fetch(string path,CancellationToken cancel){
+ internal sealed class Package {
+  internal readonly Version Version;
+  readonly string digest;
+  internal Package(Version v,string hash){Version=v;digest=hash;}
+  internal void Validate(string path){
+   if(new FileInfo(path).Length>Limit||Hash(File.ReadAllBytes(path))!=digest||Installed(path)!=Version)
+    throw new InvalidDataException();
+  }
+ }
+ internal static Package Fetch(string path,CancellationToken cancel){
   string manifest=Encoding.UTF8.GetString(Get("latest/download/update.txt",4096,cancel));
-  var next=Verify(manifest,out _);
-  if(next>Running&&next>Installed(path)){
+  var next=Verify(manifest,out var hash);
+  if(next<=Running)return null;
+  if(next>Installed(path)){
    var binary=Get("download/v"+next.ToString(3)+"/PastelStickers.exe",Limit,cancel);
    Install(path,manifest,binary,cancel);
   }
-  return Installed(path);
+  var package=new Package(next,hash);
+  package.Validate(path);
+  return package;
  }
 }
 public static partial class Host {
  static DispatcherTimer updateTimer;
  static CancellationTokenSource checking;
  static string updateStatus="Первая проверка через 15 секунд после запуска.";
- static bool ready;
+ internal const string RestartLabel="Обновить и перезапустить";
+ static Updates.Package ready;
+ internal static Surface updateNotice;
+ static bool dismissedUpdate,manualDownload,restarting;
+ internal static void ShowUpdateNotice(){
+  if(Quitting||Board.PrivateMode||dismissedUpdate||updateNotice!=null)return;
+  if(ready!=null)
+   updateNotice=Toast("Готова версия "+ready.Version.ToString(3),"Сохраним заметки и заново откроем «Стикеры».",RestartLabel,RestartAfterUpdate,"Позже",null,0);
+  else if(manualDownload)
+   updateNotice=Toast("Не удалось обновить",updateStatus,"Скачать вручную",OpenDownload,"Позже",null,0);
+  else return;
+  updateNotice.Closed+=(s,e)=>{updateNotice=null;if(!Board.PrivateMode)dismissedUpdate=true;};
+ }
+ static void OpenDownload(){
+  try{Process.Start(new ProcessStartInfo(Updates.Releases+"latest"){UseShellExecute=true})?.Dispose();}
+  catch{Warn("Откройте страницу загрузки в браузере.\n"+Updates.Releases+"latest");}
+ }
+ internal static void UpdateResult(Updates.Package package){
+  if(ready!=package||manualDownload){updateNotice?.Close();dismissedUpdate=false;}
+  ready=package;manualDownload=false;
+  updateStatus=ready!=null?"Версия "+ready.Version.ToString(3)+" готова. Можно перезапустить сейчас или позже.":"Установлена последняя версия.";
+  ShowUpdateNotice();
+ }
+ internal static void UpdateError(Exception err){
+  if(err is WebException||err is OperationCanceledException)
+   updateStatus="Не удалось связаться с GitHub. Проверьте сеть или повторите позже.";
+  else if(err is InvalidDataException||err is CryptographicException||err is FormatException)
+   updateStatus="Выпуск не прошёл проверку. Обновление отменено.";
+  else if(err is UnauthorizedAccessException||err is IOException){
+   updateStatus=err is UnauthorizedAccessException?"Нет доступа к папке приложения. Скачайте обновление вручную.":"Не удалось записать файл. Проверьте доступ к папке и место на диске.";
+   manualDownload=true;ShowUpdateNotice();
+  }else updateStatus="Не удалось обновить приложение. Повторите проверку позже.";
+ }
+ static void RestartAfterUpdate(){
+  if(Quitting||ready==null||restarting)return;
+  restarting=true;
+  try{
+   CloseProgram(()=>{
+    // Keep the verified file locked against writes and replacement until launch.
+    using(var file=File.Open(exe,FileMode.Open,FileAccess.Read,FileShare.Read))
+    using(var parent=Process.GetCurrentProcess()){
+     ready.Validate(exe);
+     var args="--restart-after "+parent.Id;
+#if TEST
+     args+=" restart-child";
+#endif
+     var start=new ProcessStartInfo(exe,args){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)};
+     using(var child=Process.Start(start)){
+      if(child==null)throw new InvalidOperationException();
+     }
+    }
+   });
+  }catch(InvalidDataException err){
+   ready=null;updateNotice?.Close();UpdateError(err);CurrentMenu?.RefreshUpdates();Warn(updateStatus);
+  }catch(Exception){
+   Warn("Не удалось перезапустить «Стикеры». Заметки сохранены. Попробуйте ещё раз или перезапустите приложение вручную.");
+  }finally{restarting=false;}
+ }
  static void StartUpdates(){
   if(Board.UpdatesOff)updateStatus="Автообновление отключено. Можно проверить вручную.";
   updateTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(15)};
@@ -105,7 +174,8 @@ public static partial class Host {
  }
  internal static void ChangeUpdates(){
   Board.UpdatesOff=!Board.UpdatesOff;Changed();Flush();
-  if(Board.UpdatesOff){checking?.Cancel();if(!ready)updateStatus="Автообновление отключено. Можно проверить вручную.";}
+  if(ready!=null)return;
+  if(Board.UpdatesOff){checking?.Cancel();if(!manualDownload)updateStatus="Автообновление отключено. Можно проверить вручную.";}
   else {
    updateStatus="Автообновление включено.";
 #if !TEST
@@ -114,20 +184,15 @@ public static partial class Host {
   }
  }
  static async void CheckUpdates(bool manual){
-  if(checking!=null||Quitting||(!manual&&Board.UpdatesOff))return;
+  if(ready!=null||checking!=null||Quitting||(!manual&&Board.UpdatesOff))return;
   var job=checking=new CancellationTokenSource(TimeSpan.FromMinutes(2));
   updateStatus="Проверяем выпуск на GitHub…";CurrentMenu?.RefreshUpdates();
   try{
-   var installed=await Task.Run(()=>Updates.Fetch(exe,job.Token));
-   ready=installed>Updates.Running;
-   updateStatus=ready?"Версия "+installed.ToString(3)+" готова. Она откроется при следующем запуске.":"Установлена последняя версия.";
-   if(ready&&!manual&&!Quitting)Toast("Обновление готово",updateStatus,"Понятно",null,null,null,8);
+   var package=await Task.Run(()=>Updates.Fetch(exe,job.Token));
+   if(!Quitting)UpdateResult(package);
   }catch(Exception err){
    if(job.IsCancellationRequested&&Board.UpdatesOff&&!manual)return;
-   if(err is WebException)updateStatus="Не удалось связаться с GitHub. Проверьте сеть или повторите позже.";
-   else if(err is InvalidDataException||err is CryptographicException||err is FormatException)
-    updateStatus="Выпуск не прошёл проверку. Обновление отменено.";
-   else updateStatus="Не удалось обновить приложение. Проверьте доступ к папке программы.";
+   if(!Quitting)UpdateError(err);
   }finally{
    checking=null;job.Dispose();if(!Quitting)CurrentMenu?.RefreshUpdates();
   }
@@ -135,16 +200,20 @@ public static partial class Host {
  internal sealed partial class NoteMenu {
   internal void RefreshUpdates(){if(!closing&&page==19)UpdatePage();}
   internal void UpdatePage(){
-   var p=Screen(19,"Обновления",352);
+   var p=Screen(19,"Обновления",manualDownload?380:352);
    p.Children.Add(Place(Line("Стикеры  "+Updates.Running.ToString(3),16,true),20,3,14,9));
    p.Children.Add(ActionRow("Обновлять автоматически",()=>{ChangeUpdates();UpdatePage();},null,Switch(!Board.UpdatesOff)));
-   var details=Text("При запуске и затем раз в сутки проверяем GitHub. Новая версия заработает после перезапуска. Заметки остаются на компьютере.",14);
+   var details=Text(Board.UpdatesOff?"Автообновление выключено. Можно проверять обновления вручную.":"Проверяем GitHub через 15 секунд после запуска и затем раз в сутки. Перед перезапуском сохраним заметки.",14);
    details.TextWrapping=TextWrapping.Wrap;details.Foreground=Muted;p.Children.Add(Place(details,20,5,20,7));
    p.Children.Add(Divider());
    var status=Text(updateStatus,14);status.TextWrapping=TextWrapping.Wrap;status.Foreground=Ink;
    p.Children.Add(Place(status,20,5,20,10));
+   if(ready!=null){
+    p.Children.Add(ActionRow(RestartLabel,RestartAfterUpdate,null,null,-1,true));return;
+   }
    var check=ActionRow(checking==null?"Проверить сейчас":"Проверяем…",()=>CheckUpdates(true),null,null,-1,true);
    check.IsEnabled=checking==null;p.Children.Add(check);
+   if(manualDownload)p.Children.Add(ActionRow("Скачать вручную",OpenDownload));
   }
  }
 }

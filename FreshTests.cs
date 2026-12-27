@@ -71,7 +71,7 @@ public static partial class Tests {
    Assert(Host.Board.DefaultDelay==30&&Host.Board.DefaultRepeat==1,"reminder defaults persisted");
    Assert(Cards.Last().Body!=null&&Cards.Last().Model.Title=="План дня","template persisted");return;
   }
-  Assert(Updates.Running.ToString(3)=="1.13.1","build version");
+  Assert(Updates.Running.ToString(3)=="1.13.2","build version");
   var now=new DateTime(2026,12,31,13,30,0);
   Assert(NoteWindow.ParseTime("ЗАВТРА в 15:00",now)==new DateTime(2027,1,1,15,0,0),"Russian date year rollover");
   Assert(NoteWindow.ParseTime("позвонить послезавтра 09.30",now)==new DateTime(2027,1,2,9,30,0),"day after tomorrow");

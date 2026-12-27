@@ -31,6 +31,17 @@ public static partial class Host {
  static string exe=>System.Reflection.Assembly.GetExecutingAssembly().Location;
  [STAThread] public static void Main(){
   try{
+   // A replacement process must not trigger the single-instance shortcut.
+   var args=Environment.GetCommandLineArgs();
+   if(args.Length>=3&&args[1]=="--restart-after"&&int.TryParse(args[2],out int pid)){
+    try{
+     using(var previous=Process.GetProcessById(pid)){
+      if(!previous.WaitForExit(30000)){
+       Warn("Стикеры ещё закрываются. Запустите приложение снова после выхода.");return;
+      }
+     }
+    }catch(ArgumentException){} // The previous process already exited.
+   }
    var id=System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
 
 #if TEST
@@ -182,8 +193,10 @@ public static partial class Host {
  public static void Delete(NoteWindow w){
   Recycle(w);
  }
-  public static void Quit(){
+ public static void Quit()=>CloseProgram(null);
+ static void CloseProgram(Action beforeExit){
   Tour?.SaveOnExit();Flush();if(dirty){Warn("Остались несохранённые изменения. Проверьте доступ к папке с заметками.");return;}
+  beforeExit?.Invoke();
   Tour?.End(false);CancelPull();Quitting=true;clock.Stop();SystemEvents.DisplaySettingsChanged-=DisplayChanged;app.Shutdown();
  }
  static DateTime lastDate=DateTime.Today;

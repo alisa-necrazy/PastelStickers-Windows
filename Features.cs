@@ -57,7 +57,8 @@ public static partial class Host {
   msg.Margin=new Thickness(0,3,0,5);p.Children.Add(msg);
   var row=Row();p.Children.Add(row);
   Action<string,Action> add=(s,act)=>{
-   var btn=Btn(Text(s,14,true),s,()=>{w.Close();act?.Invoke();},s.Length>13?155:118,32);
+   double width=s==RestartLabel?212:s=="Позже"?84:s.Length>13?155:118;
+   var btn=Btn(Text(s,14,true),s,()=>{w.Close();act?.Invoke();},width,32);
    if(row.Children.Count==0)btn.Background=B("#CEE9FF");
    row.Children.Add(btn);
   };

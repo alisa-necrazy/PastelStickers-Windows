@@ -9,6 +9,45 @@ using System.Windows.Controls;
 using static Stickers.Host;
 namespace Stickers {
 public static partial class Tests {
+ static void RestartTests(string stage){
+  const string title="Сохранено перед перезапуском";
+  if(stage=="restart-child"){
+   Assert(Host.Board.Notes.First().Title==title&&Host.Board.UpdatesOff,"new process restores notes and update preference");
+   File.WriteAllText(Path.Combine(Dir,"restarted.txt"),"OK");Quit();return;
+  }
+  Host.Board.StartupHandled=true;
+  UpdateError(new UnauthorizedAccessException());
+  Assert(updateNotice!=null,"write failure offers manual download");
+  Snap(updateNotice,"update-error");Pick(updateNotice,"Закрыть");
+  Assert(updateNotice==null,"close update notice");
+  UpdateResult(new Updates.Package(Updates.Running,new string('0',64)));
+  Pick(updateNotice,RestartLabel);
+  Assert(!Quitting&&File.Exists(Path.Combine(Dir,"warnings.txt")),"reject changed executable before restart");
+  var path=typeof(Tests).Assembly.Location;
+  string hash;
+  using(var sha=System.Security.Cryptography.SHA256.Create())
+   hash=BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-","");
+  var package=new Updates.Package(Updates.Running,hash);
+  UpdateResult(package);var notice=updateNotice;
+  ShowUpdateNotice();Assert(updateNotice==notice,"one notice");
+  for(int i=0;i<33;i++)WaitForSlide();
+  Assert(notice.IsVisible,"restart notice lasts beyond eight seconds");
+  Snap(notice,"update-ready");
+  Private(true);Assert(updateNotice==null,"privacy hides notice");
+  Private(false);Assert(updateNotice!=null,"restore notice after privacy");
+  Pick(updateNotice,"Позже");ShowUpdateNotice();
+  Assert(updateNotice==null,"later dismisses without repeating");
+  OpenPanel(true);var m=CurrentMenu;Pick(m,"Настройки");Pick(m,"Данные и обновления");Pick(m,"Обновления");
+  Pick(m,"Обновлять автоматически");Snap(m,"update-settings");
+  var warning=Path.Combine(Dir,"warnings.txt");
+  File.Delete(warning);
+  using(var locked=File.Open(Data.FileName+".tmp",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+   Changed();Pick(m,RestartLabel);
+   Assert(!Quitting&&File.Exists(warning),"failed save blocks restart");
+  }
+  Host.Board.Notes.First().Title=title;Changed();
+  Pick(m,RestartLabel);Assert(Quitting,"restart requested via settings");
+ }
  static void ReleaseTests(string stage){
   if(stage=="update"){
    var text=File.ReadAllText(Path.Combine(Dir,"update.txt"));
@@ -30,6 +69,10 @@ public static partial class Tests {
    Assert(Updates.Install(path,text,bytes,CancellationToken.None),"replace previous build");
    Assert(File.ReadAllBytes(path+".previous").SequenceEqual(before)&&File.ReadAllBytes(path).SequenceEqual(bytes),"both files match");
    Assert(!Updates.Install(path,text,bytes,CancellationToken.None),"no reinstall");
+   var package=new Updates.Package(version,hash);package.Validate(path);
+   bool rejectedOld=false;
+   try{package.Validate(path+".previous");}catch(InvalidDataException){rejectedOld=true;}
+   Assert(rejectedOld,"restart validation accepts the signed file and rejects the previous one");
    return;
   }
   if(stage=="tour2"){
